@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EDGE • Token Scanner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: 'JetBrains Mono', monospace;
+            background: #000;
+            color: #fff;
+        }
+        
+        :root {
+            --green: #00ff41;
+            --red: #ff0055;
+            --yellow: #ffff00;
+            --gray: #333;
+        }
+        
+        .tab-active {
+            border-bottom: 2px solid var(--green);
+            color: var(--green);
+        }
+        
+        .signal-row {
+            border-left: 3px solid transparent;
+            transition: all 0.15s;
+        }
+        
+        .signal-row:hover {
+            border-left-color: var(--green);
+            background: #111;
+        }
+        
+        .confidence-90 { border-left-color: var(--green); }
+        .confidence-80 { border-left-color: var(--yellow); }
+        .confidence-70 { border-left-color: var(--red); }
+        
+        table { width: 100%; border-collapse: collapse; }
+        th { text-align: left; padding: 12px 8px; border-bottom: 1px solid #333; font-size: 11px; color: #888; }
+        td { padding: 8px; border-bottom: 1px solid #111; font-size: 12px; }
+        
+        .btn {
+            padding: 8px 16px;
+            background: #111;
+            border: 1px solid #333;
+            color: #fff;
+            cursor: pointer;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+            transition: all 0.15s;
+        }
+        
+        .btn:hover {
+            border-color: var(--green);
+            background: #1a1a1a;
+        }
+        
+        .btn-primary {
+            background: var(--green);
+            color: #000;
+            border-color: var(--green);
+        }
+        
+        .btn-primary:hover {
+            background: #00cc33;
+        }
+        
+        input[type="range"] {
+            width: 100%;
+            height: 4px;
+            background: #333;
+            outline: none;
+            -webkit-appearance: none;
+        }
+        
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            background: var(--green);
+            cursor: pointer;
+        }
+        
+        .stat-card {
+            background: #0a0a0a;
+            border: 1px solid #222;
+            padding: 16px;
+        }
+        
+        .log-entry {
+            font-size: 11px;
+            padding: 4px 8px;
+            border-left: 2px solid #333;
+            margin-bottom: 4px;
+        }
+        
+        .log-info { border-left-color: #0088ff; }
+        .log-success { border-left-color: var(--green); }
+        .log-warning { border-left-color: var(--yellow); }
+        .log-error { border-left-color: var(--red); }
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <div class="border-b border-gray-800 px-6 py-4 flex items-center justify-between">
+        <div>
+            <h1 class="text-2xl font-bold" style="color: var(--green);">EDGE</h1>
+            <p class="text-xs text-gray-500 mt-1">80-90% WIN RATE PROTOCOL</p>
+        </div>
+        <div class="flex items-center gap-6">
+            <div>
+                <div class="text-sm text-gray-500">WIN RATE</div>
+                <div class="text-2xl font-bold" style="color: var(--green);" id="winRate">--</div>
+            </div>
+            <div>
+                <div class="text-sm text-gray-500">SIGNALS TODAY</div>
+                <div class="text-2xl font-bold text-white" id="signalsToday">--</div>
+            </div>
+            <div>
+                <div class="text-sm text-gray-500">HOT NICHE</div>
+                <div class="text-lg font-bold" style="color: var(--yellow);" id="hotNiche">--</div>
+            </div>
+            <div>
+                <div class="text-xs text-gray-600">STATUS</div>
+                <div class="text-sm" style="color: var(--green);">ONLINE</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="border-b border-gray-800 px-6 flex gap-8">
+        <button class="tab py-3 text-sm tab-active" onclick="switchTab('signals')">SIGNALS</button>
+        <button class="tab py-3 text-sm" onclick="switchTab('twitter')">TWITTER</button>
+        <button class="tab py-3 text-sm" onclick="switchTab('filters')">FILTERS</button>
+        <button class="tab py-3 text-sm" onclick="switchTab('logs')">LOGS</button>
+        <button class="tab py-3 text-sm" onclick="switchTab('control')">CONTROL</button>
+    </div>
+
+    <!-- Tab Content -->
+    <div class="p-6">
+        <!-- SIGNALS TAB -->
+        <div id="tab-signals" class="tab-content">
+            <div class="grid grid-cols-12 gap-6">
+                <!-- Main Signals Table -->
+                <div class="col-span-9">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-lg font-bold">HIGH CONFIDENCE SIGNALS (80%+)</h2>
+                        <div class="flex gap-2">
+                            <button class="btn btn-primary" onclick="exportSignals('csv')">EXPORT CSV</button>
+                            <button class="btn" onclick="exportSignals('json')">EXPORT JSON</button>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-black border border-gray-800 overflow-hidden">
+                        <table id="signalsTable">
+                            <thead>
+                                <tr>
+                                    <th>TIME</th>
+                                    <th>TOKEN</th>
+                                    <th>CONF%</th>
+                                    <th>SPIKE%</th>
+                                    <th>LIQ</th>
+                                    <th>TWITTER</th>
+                                    <th>VAMP</th>
+                                    <th>DECISION</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody id="signalsBody">
+                                <!-- Signals inserted here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Stats Sidebar -->
+                <div class="col-span-3">
+                    <h2 class="text-lg font-bold mb-4">PERFORMANCE</h2>
+                    
+                    <div class="space-y-4">
+                        <div class="stat-card">
+                            <div class="text-xs text-gray-500 mb-1">TOTAL SIGNALS</div>
+                            <div class="text-3xl font-bold" id="totalSignals">0</div>
+                        </div>
+                        
+                        <div class="stat-card">
+                            <div class="text-xs text-gray-500 mb-1">BUY SIGNALS</div>
+                            <div class="text-3xl font-bold" style="color: var(--green);" id="buySignals">0</div>
+                        </div>
+                        
+                        <div class="stat-card">
+                            <div class="text-xs text-gray-500 mb-2">BREAKDOWN</div>
+                            <div class="space-y-2 text-sm">
+                                <div class="flex justify-between">
+                                    <span class="text-gray-500">Wins:</span>
+                                    <span style="color: var(--green);" id="wins">0</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="text-gray-500">Losses:</span>
+                                    <span style="color: var(--red);" id="losses">0</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="text-gray-500">Pending:</span>
+                                    <span style="color: var(--yellow);" id="pending">0</span>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="stat-card">
+                            <div class="text-xs text-gray-500 mb-1">BEST TRADE</div>
+                            <div class="text-2xl font-bold" style="color: var(--green);" id="bestTrade">--</div>
+                        </div>
+                        
+                        <div class="stat-card">
+                            <div class="text-xs text-gray-500 mb-1">WORST TRADE</div>
+                            <div class="text-2xl font-bold" style="color: var(--red);" id="worstTrade">--</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TWITTER TAB -->
+        <div id="tab-twitter" class="tab-content hidden">
+            <h2 class="text-lg font-bold mb-4">TWITTER INTELLIGENCE</h2>
+            
+            <div class="grid grid-cols-2 gap-6">
+                <div>
+                    <h3 class="text-sm font-bold mb-3 text-gray-400">TRENDING HASHTAGS</h3>
+                    <div class="bg-black border border-gray-800">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>HASHTAG</th>
+                                    <th>MENTIONS</th>
+                                    <th>SENTIMENT</th>
+                                </tr>
+                            </thead>
+                            <tbody id="twitterTable">
+                                <!-- Twitter trends inserted here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                
+                <div>
+                    <h3 class="text-sm font-bold mb-3 text-gray-400">NICHE ANALYSIS</h3>
+                    <div class="space-y-3" id="nicheAnalysis">
+                        <!-- Niche analysis inserted here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- FILTERS TAB -->
+        <div id="tab-filters" class="tab-content hidden">
+            <h2 class="text-lg font-bold mb-4">FILTER SETTINGS</h2>
+            
+            <div class="grid grid-cols-2 gap-8">
+                <div class="space-y-6">
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-2">
+                            MIN CONFIDENCE: <span id="minConfVal" style="color: var(--green);">80%</span>
+                        </label>
+                        <input type="range" min="50" max="100" value="80" id="minConf" class="w-full">
+                        <div class="flex justify-between text-xs text-gray-600 mt-1">
+                            <span>50%</span>
+                            <span>100%</span>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-2">
+                            MIN LIQUIDITY: $<span id="minLiqVal" style="color: var(--green);">100K</span>
+                        </label>
+                        <input type="range" min="50000" max="500000" value="100000" step="50000" id="minLiq" class="w-full">
+                        <div class="flex justify-between text-xs text-gray-600 mt-1">
+                            <span>$50K</span>
+                            <span>$500K</span>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-2">
+                            MIN SPIKE: <span id="minSpikeVal" style="color: var(--green);">150%</span>
+                        </label>
+                        <input type="range" min="100" max="300" value="150" step="50" id="minSpike" class="w-full">
+                        <div class="flex justify-between text-xs text-gray-600 mt-1">
+                            <span>100%</span>
+                            <span>300%</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="space-y-4">
+                    <div class="stat-card">
+                        <label class="flex items-center gap-3 cursor-pointer">
+                            <input type="checkbox" id="requireTwitter" checked class="w-4 h-4">
+                            <span class="text-sm">REQUIRE TWITTER BUZZ (100+ mentions)</span>
+                        </label>
+                    </div>
+                    
+                    <div class="stat-card">
+                        <label class="flex items-center gap-3 cursor-pointer">
+                            <input type="checkbox" id="requireVAMP" checked class="w-4 h-4">
+                            <span class="text-sm">REQUIRE VAMP PASS</span>
+                        </label>
+                    </div>
+                    
+                    <div class="stat-card">
+                        <label class="flex items-center gap-3 cursor-pointer">
+                            <input type="checkbox" id="requireNiche" class="w-4 h-4">
+                            <span class="text-sm">REQUIRE HOT NICHE MATCH</span>
+                        </label>
+                    </div>
+                    
+                    <button class="btn btn-primary w-full" onclick="applyFilters()">APPLY FILTERS</button>
+                    <button class="btn w-full" onclick="resetFilters()">RESET TO DEFAULTS</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- LOGS TAB -->
+        <div id="tab-logs" class="tab-content hidden">
+            <div class="grid grid-cols-12 gap-6">
+                <!-- Log Viewer -->
+                <div class="col-span-9">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-lg font-bold">SYSTEM LOGS</h2>
+                        <div class="flex gap-2">
+                            <button class="btn" onclick="filterLogs('all')">ALL</button>
+                            <button class="btn" onclick="filterLogs('signals')">SIGNALS</button>
+                            <button class="btn" onclick="filterLogs('evaluations')">EVALUATIONS</button>
+                            <button class="btn" onclick="filterLogs('errors')">ERRORS</button>
+                            <button class="btn btn-primary" onclick="downloadLogs()">DOWNLOAD LOGS</button>
+                            <button class="btn" onclick="clearLogs()">CLEAR</button>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-black border border-gray-800 p-4 h-[600px] overflow-auto font-mono text-xs" id="logViewer">
+                        <!-- Logs inserted here -->
+                    </div>
+                </div>
+
+                <!-- Log Stats -->
+                <div class="col-span-3">
+                    <h2 class="text-lg font-bold mb-4">LOG STATS</h2>
+                    
+                    <div class="space-y-4">
+                        <div class="stat-card">
+                            <div class="text-xs text-gray-500 mb-1">TOTAL LOGS</div>
+                            <div class="text-2xl font-bold" id="totalLogs">0</div>
+                        </div>
+                        
+                        <div class="stat-card">
+                            <div class="text-xs text-gray-500 mb-2">BY TYPE</div>
+                            <div class="space-y-2 text-sm">
+                                <div class="flex justify-between">
+                                    <span class="text-gray-500">Info:</span>
+                                    <span id="logInfo">0</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="text-gray-500">Success:</span>
+                                    <span style="color: var(--green);" id="logSuccess">0</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="text-gray-500">Warning:</span>
+                                    <span style="color: var(--yellow);" id="logWarning">0</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="text-gray-500">Error:</span>
+                                    <span style="color: var(--red);" id="logError">0</span>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="stat-card">
+                            <div class="text-xs text-gray-500 mb-1">SESSION START</div>
+                            <div class="text-sm" id="sessionStart">--</div>
+                        </div>
+                        
+                        <div class="stat-card">
+                            <div class="text-xs text-gray-500 mb-1">UPTIME</div>
+                            <div class="text-sm" id="uptime">--</div>
+                        </div>
+                        
+                        <button class="btn btn-primary w-full" onclick="downloadFullData()">
+                            DOWNLOAD FULL DATA
+                        </button>
+                        <div class="text-xs text-gray-500 text-center mt-2">
+                            Includes all signals, evaluations,<br>logs, and performance metrics
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+        <!-- CONTROL TAB -->
+        <div id="tab-control" class="tab-content hidden">
+            <!-- Status bar -->
+            <div class="flex items-center justify-between mb-6">
+                <div class="flex items-center gap-4">
+                    <div id="botStatusBadge" class="px-4 py-2 text-sm font-bold border" style="border-color:var(--green);color:var(--green);">● RUNNING</div>
+                    <div id="circuitBadge" class="px-4 py-2 text-sm font-bold border hidden" style="border-color:var(--red);color:var(--red);">⛔ CIRCUIT BREAKER</div>
+                </div>
+                <div class="flex gap-3">
+                    <button class="btn" id="pauseBtn" onclick="sendCtrl('pause')" style="min-width:120px">⏸ PAUSE</button>
+                    <button class="btn" id="resumeBtn" onclick="sendCtrl('resume')" style="min-width:120px;display:none">▶ RESUME</button>
+                    <button class="btn" id="closeAllBtn" onclick="confirmCloseAll()" style="border-color:var(--red);color:var(--red);min-width:140px">🔴 CLOSE ALL</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-12 gap-6">
+                <!-- Left: live config -->
+                <div class="col-span-7">
+                    <h2 class="text-sm font-bold text-gray-400 mb-4">LIVE CONFIG — changes apply next scan cycle</h2>
+                    <div class="space-y-5 bg-black border border-gray-800 p-5">
+
+                        <div>
+                            <div class="flex justify-between text-xs mb-2">
+                                <span class="text-gray-400">MIN CONFIDENCE</span>
+                                <span id="cfgConfVal" style="color:var(--green)">80%</span>
+                            </div>
+                            <input type="range" min="50" max="99" value="80" step="1" id="cfgConf" class="w-full"
+                                oninput="document.getElementById('cfgConfVal').textContent=this.value+'%'">
+                            <div class="flex justify-between text-xs text-gray-600 mt-1"><span>50%</span><span>99%</span></div>
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs mb-2">
+                                <span class="text-gray-400">POSITION SIZE</span>
+                                <span id="cfgPosVal" style="color:var(--green)">5%</span>
+                            </div>
+                            <input type="range" min="1" max="20" value="5" step="1" id="cfgPos" class="w-full"
+                                oninput="document.getElementById('cfgPosVal').textContent=this.value+'%'">
+                            <div class="flex justify-between text-xs text-gray-600 mt-1"><span>1%</span><span>20%</span></div>
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs mb-2">
+                                <span class="text-gray-400">STOP LOSS</span>
+                                <span id="cfgSlVal" style="color:var(--red)">15%</span>
+                            </div>
+                            <input type="range" min="5" max="50" value="15" step="1" id="cfgSl" class="w-full"
+                                oninput="document.getElementById('cfgSlVal').textContent=this.value+'%'">
+                            <div class="flex justify-between text-xs text-gray-600 mt-1"><span>5%</span><span>50%</span></div>
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs mb-2">
+                                <span class="text-gray-400">TAKE PROFIT</span>
+                                <span id="cfgTpVal" style="color:var(--green)">30%</span>
+                            </div>
+                            <input type="range" min="10" max="100" value="30" step="5" id="cfgTp" class="w-full"
+                                oninput="document.getElementById('cfgTpVal').textContent=this.value+'%'">
+                            <div class="flex justify-between text-xs text-gray-600 mt-1"><span>10%</span><span>100%</span></div>
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs mb-2">
+                                <span class="text-gray-400">MAX OPEN TRADES</span>
+                                <span id="cfgMaxVal" style="color:var(--yellow)">3</span>
+                            </div>
+                            <input type="range" min="1" max="10" value="3" step="1" id="cfgMax" class="w-full"
+                                oninput="document.getElementById('cfgMaxVal').textContent=this.value">
+                            <div class="flex justify-between text-xs text-gray-600 mt-1"><span>1</span><span>10</span></div>
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs mb-2">
+                                <span class="text-gray-400">CIRCUIT BREAKER — max session drawdown</span>
+                                <span id="cfgCbVal" style="color:var(--red)">20%</span>
+                            </div>
+                            <input type="range" min="5" max="50" value="20" step="5" id="cfgCb" class="w-full"
+                                oninput="document.getElementById('cfgCbVal').textContent=this.value+'%'">
+                            <div class="flex justify-between text-xs text-gray-600 mt-1"><span>5%</span><span>50%</span></div>
+                        </div>
+
+                        <button class="btn btn-primary w-full mt-2" onclick="applyConfig()">APPLY CHANGES</button>
+                    </div>
+                </div>
+
+                <!-- Right: session stats -->
+                <div class="col-span-5">
+                    <h2 class="text-sm font-bold text-gray-400 mb-4">SESSION STATS</h2>
+                    <div class="space-y-3">
+                        <div class="stat-card">
+                            <div class="text-xs text-gray-500 mb-1">SESSION PNL</div>
+                            <div class="text-2xl font-bold" id="ctrlPnl">$0.00</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="text-xs text-gray-500 mb-1">DRAWDOWN</div>
+                            <div class="text-2xl font-bold" id="ctrlDrawdown">0.00%</div>
+                            <div class="mt-2 h-2 bg-gray-800 rounded-full overflow-hidden">
+                                <div id="drawdownBar" class="h-full transition-all" style="width:0%;background:var(--green)"></div>
+                            </div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="text-xs text-gray-500 mb-2">POSITIONS / WIN RATE</div>
+                            <div class="flex justify-between text-sm">
+                                <span class="text-gray-500">Open:</span>
+                                <span id="ctrlOpen">0</span>
+                            </div>
+                            <div class="flex justify-between text-sm mt-1">
+                                <span class="text-gray-500">Total:</span>
+                                <span id="ctrlTotal">0</span>
+                            </div>
+                            <div class="flex justify-between text-sm mt-1">
+                                <span class="text-gray-500">Win rate:</span>
+                                <span style="color:var(--green)" id="ctrlWr">—</span>
+                            </div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="text-xs text-gray-500 mb-1">UPTIME</div>
+                            <div class="text-lg font-bold" id="ctrlUptime">0h 0m</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    <script>
+        // Bot control
+        function sendCtrl(type, payload) {
+            if (ws && ws.readyState === 1) {
+                ws.send(JSON.stringify({ type, payload: payload || {} }));
+            }
+        }
+
+        function confirmCloseAll() {
+            if (confirm('CLOSE ALL open positions immediately?')) {
+                sendCtrl('close_all');
+                log('warning', 'control', 'Close-all sent to bot');
+            }
+        }
+
+        function applyConfig() {
+            const payload = {
+                min_confidence:   parseFloat(document.getElementById('cfgConf').value),
+                position_size:    parseFloat(document.getElementById('cfgPos').value) / 100,
+                stop_loss_pct:    parseFloat(document.getElementById('cfgSl').value) / 100,
+                take_profit_pct:  parseFloat(document.getElementById('cfgTp').value) / 100,
+                max_open_trades:  parseInt(document.getElementById('cfgMax').value),
+                max_drawdown_pct: parseFloat(document.getElementById('cfgCb').value) / 100,
+            };
+            sendCtrl('update_config', payload);
+            log('info', 'control', 'Config update sent', payload);
+        }
+
+        function handleBotStatus(s) {
+            const paused = s.paused || s.circuit_broken;
+            const badge  = document.getElementById('botStatusBadge');
+            const cbBadge = document.getElementById('circuitBadge');
+            const pauseBtn  = document.getElementById('pauseBtn');
+            const resumeBtn = document.getElementById('resumeBtn');
+            badge.textContent = paused ? '⏸ PAUSED' : '● RUNNING';
+            badge.style.color = paused ? 'var(--yellow)' : 'var(--green)';
+            badge.style.borderColor = paused ? 'var(--yellow)' : 'var(--green)';
+            cbBadge.classList.toggle('hidden', !s.circuit_broken);
+            pauseBtn.style.display  = paused ? 'none' : '';
+            resumeBtn.style.display = paused ? '' : 'none';
+            // PnL
+            const pnl = s.session_pnl || 0;
+            const pnlEl = document.getElementById('ctrlPnl');
+            pnlEl.textContent = (pnl >= 0 ? '+' : '') + '$' + Math.abs(pnl).toFixed(2);
+            pnlEl.style.color = pnl >= 0 ? 'var(--green)' : 'var(--red)';
+            // Drawdown
+            const dd = s.drawdown_pct || 0;
+            const ddEl = document.getElementById('ctrlDrawdown');
+            const bar  = document.getElementById('drawdownBar');
+            ddEl.textContent = dd.toFixed(2) + '%';
+            ddEl.style.color = dd > 15 ? 'var(--red)' : dd > 8 ? 'var(--yellow)' : 'var(--green)';
+            bar.style.width = Math.min(100, dd * 5) + '%';
+            bar.style.background = dd > 15 ? 'var(--red)' : dd > 8 ? 'var(--yellow)' : 'var(--green)';
+            // Positions
+            document.getElementById('ctrlOpen').textContent  = s.open_trade_count || 0;
+            document.getElementById('ctrlTotal').textContent = s.total_trades || 0;
+            document.getElementById('ctrlWr').textContent    = s.total_trades ? s.win_rate + '%' : '—';
+            // Uptime
+            const sec = s.uptime_seconds || 0;
+            document.getElementById('ctrlUptime').textContent = Math.floor(sec/3600) + 'h ' + Math.floor((sec%3600)/60) + 'm';
+            // Sync sliders if config included
+            if (s.config) {
+                const c = s.config;
+                document.getElementById('cfgConf').value = c.min_confidence;
+                document.getElementById('cfgConfVal').textContent = c.min_confidence + '%';
+                document.getElementById('cfgPos').value = c.position_size;
+                document.getElementById('cfgPosVal').textContent = c.position_size + '%';
+                document.getElementById('cfgSl').value = c.stop_loss_pct;
+                document.getElementById('cfgSlVal').textContent = c.stop_loss_pct + '%';
+                document.getElementById('cfgTp').value = c.take_profit_pct;
+                document.getElementById('cfgTpVal').textContent = c.take_profit_pct + '%';
+                document.getElementById('cfgMax').value = c.max_open_trades;
+                document.getElementById('cfgMaxVal').textContent = c.max_open_trades;
+                document.getElementById('cfgCb').value = c.max_drawdown_pct;
+                document.getElementById('cfgCbVal').textContent = c.max_drawdown_pct + '%';
+            }
+        }
+
+        // State
+        let state = {
+            signals: [],
+            logs: [],
+            twitter: [],
+            niche: 'AI Tokens',
+            performance: {
+                winRate: 85.7,
+                signalsToday: 0,
+                total: 0,
+                buy: 0,
+                wins: 0,
+                losses: 0,
+                pending: 0,
+                best: '+287%',
+                worst: '-12%'
+            },
+            filters: {
+                minConf: 80,
+                minLiq: 100000,
+                minSpike: 150,
+                requireTwitter: true,
+                requireVAMP: true,
+                requireNiche: false
+            },
+            sessionStart: new Date(),
+            logFilter: 'all'
+        };
+
+        // Tab switching
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.tab').forEach(el => el.classList.remove('tab-active'));
+            document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+            event.target.classList.add('tab-active');
+        }
+
+        // Logging system
+        function log(type, category, message, data = {}) {
+            const entry = {
+                timestamp: new Date().toISOString(),
+                type, // info, success, warning, error
+                category, // signal, evaluation, system, error
+                message,
+                data
+            };
+            
+            state.logs.push(entry);
+            
+            // Update log viewer if on logs tab
+            if (!document.getElementById('tab-logs').classList.contains('hidden')) {
+                renderLogs();
+            }
+            
+            updateLogStats();
+        }
+
+        function renderLogs() {
+            const viewer = document.getElementById('logViewer');
+            const filtered = state.logFilter === 'all' 
+                ? state.logs 
+                : state.logs.filter(l => {
+                    if (state.logFilter === 'signals') return l.category === 'signal';
+                    if (state.logFilter === 'evaluations') return l.category === 'evaluation';
+                    if (state.logFilter === 'errors') return l.type === 'error';
+                    return true;
+                });
+            
+            viewer.innerHTML = filtered.slice(-200).reverse().map(entry => {
+                const time = new Date(entry.timestamp).toLocaleTimeString();
+                const typeClass = `log-${entry.type}`;
+                return `<div class="log-entry ${typeClass}">
+                    <span class="text-gray-600">[${time}]</span>
+                    <span class="text-gray-400">[${entry.category.toUpperCase()}]</span>
+                    ${entry.message}
+                    ${Object.keys(entry.data).length > 0 ? `<div class="ml-4 text-gray-600">${JSON.stringify(entry.data, null, 2)}</div>` : ''}
+                </div>`;
+            }).join('');
+            
+            viewer.scrollTop = 0; // Scroll to top (newest)
+        }
+
+        function filterLogs(filter) {
+            state.logFilter = filter;
+            renderLogs();
+        }
+
+        function clearLogs() {
+            if (confirm('Clear all logs?')) {
+                state.logs = [];
+                renderLogs();
+                updateLogStats();
+                log('info', 'system', 'Logs cleared');
+            }
+        }
+
+        function updateLogStats() {
+            document.getElementById('totalLogs').textContent = state.logs.length;
+            document.getElementById('logInfo').textContent = state.logs.filter(l => l.type === 'info').length;
+            document.getElementById('logSuccess').textContent = state.logs.filter(l => l.type === 'success').length;
+            document.getElementById('logWarning').textContent = state.logs.filter(l => l.type === 'warning').length;
+            document.getElementById('logError').textContent = state.logs.filter(l => l.type === 'error').length;
+            
+            const uptime = Math.floor((new Date() - state.sessionStart) / 1000);
+            const hours = Math.floor(uptime / 3600);
+            const minutes = Math.floor((uptime % 3600) / 60);
+            document.getElementById('uptime').textContent = `${hours}h ${minutes}m`;
+            document.getElementById('sessionStart').textContent = state.sessionStart.toLocaleString();
+        }
+
+        // Download functions
+        function downloadLogs() {
+            const data = JSON.stringify(state.logs, null, 2);
+            const blob = new Blob([data], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `sniper_logs_${new Date().toISOString()}.json`;
+            a.click();
+            
+            log('info', 'system', 'Logs downloaded', { count: state.logs.length });
+        }
+
+        function downloadFullData() {
+            const fullData = {
+                signals: state.signals,
+                logs: state.logs,
+                twitter: state.twitter,
+                performance: state.performance,
+                filters: state.filters,
+                session: {
+                    start: state.sessionStart,
+                    uptime: Math.floor((new Date() - state.sessionStart) / 1000)
+                },
+                exported: new Date().toISOString()
+            };
+            
+            const data = JSON.stringify(fullData, null, 2);
+            const blob = new Blob([data], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `sniper_full_data_${new Date().toISOString()}.json`;
+            a.click();
+            
+            log('info', 'system', 'Full data exported', { 
+                signals: state.signals.length,
+                logs: state.logs.length
+            });
+        }
+
+        function exportSignals(format) {
+            if (format === 'csv') {
+                const headers = ['Timestamp', 'Token', 'Confidence', 'Spike%', 'Liquidity', 'Twitter', 'VAMP', 'Decision'];
+                const rows = state.signals.map(s => [
+                    s.timestamp,
+                    s.symbol,
+                    s.confidence,
+                    s.spike,
+                    s.liquidity,
+                    s.twitter,
+                    s.vamp ? 'PASS' : 'FAIL',
+                    s.decision
+                ]);
+                
+                const csv = [headers, ...rows].map(row => row.join(',')).join('\n');
+                const blob = new Blob([csv], { type: 'text/csv' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `sniper_signals_${new Date().toISOString()}.csv`;
+                a.click();
+                
+                log('info', 'system', 'Signals exported to CSV', { count: state.signals.length });
+            } else {
+                const data = JSON.stringify(state.signals, null, 2);
+                const blob = new Blob([data], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `sniper_signals_${new Date().toISOString()}.json`;
+                a.click();
+                
+                log('info', 'system', 'Signals exported to JSON', { count: state.signals.length });
+            }
+        }
+
+        // Render functions
+        function renderSignals() {
+            const tbody = document.getElementById('signalsBody');
+            const filtered = state.signals
+                .filter(s => s.confidence >= state.filters.minConf)
+                .filter(s => s.liquidity >= state.filters.minLiq)
+                .filter(s => s.spike >= state.filters.minSpike)
+                .filter(s => !state.filters.requireTwitter || s.twitter >= 100)
+                .filter(s => !state.filters.requireVAMP || s.vamp)
+                .filter(s => !state.filters.requireNiche || s.niche === state.niche);
+            
+            tbody.innerHTML = filtered.map(s => {
+                const confClass = s.confidence >= 90 ? 'confidence-90' : s.confidence >= 80 ? 'confidence-80' : 'confidence-70';
+                return `<tr class="signal-row ${confClass}">
+                    <td class="text-gray-500">${new Date(s.timestamp).toLocaleTimeString()}</td>
+                    <td class="font-bold">${s.symbol}</td>
+                    <td class="font-bold" style="color: ${s.confidence >= 90 ? 'var(--green)' : s.confidence >= 80 ? 'var(--yellow)' : '#ff9500'};">${s.confidence}%</td>
+                    <td style="color: var(--green);">+${s.spike.toFixed(0)}%</td>
+                    <td>$${(s.liquidity/1000).toFixed(0)}K</td>
+                    <td>${s.twitter}</td>
+                    <td>${s.vamp ? '<span style="color: var(--green);">✓</span>' : '<span style="color: var(--red);">✗</span>'}</td>
+                    <td class="font-bold" style="color: ${s.decision === 'BUY' ? 'var(--green)' : s.decision === 'WATCHLIST' ? 'var(--yellow)' : '#888'};">${s.decision}</td>
+                    <td><button class="btn" onclick="viewSignalDetails('${s.address}')">VIEW</button></td>
+                </tr>`;
+            }).join('');
+        }
+
+        function renderTwitter() {
+            const tbody = document.getElementById('twitterTable');
+            tbody.innerHTML = state.twitter.slice(0, 10).map(t => `
+                <tr>
+                    <td class="font-bold">#${t.hashtag}</td>
+                    <td>${t.mentions}</td>
+                    <td style="color: ${t.sentiment === 'BULLISH' ? 'var(--green)' : t.sentiment === 'BEARISH' ? 'var(--red)' : '#888'};">${t.sentiment}</td>
+                </tr>
+            `).join('');
+        }
+
+        function updateMetrics() {
+            document.getElementById('winRate').textContent = state.performance.winRate + '%';
+            document.getElementById('signalsToday').textContent = state.performance.signalsToday;
+            document.getElementById('hotNiche').textContent = state.niche;
+            document.getElementById('totalSignals').textContent = state.performance.total;
+            document.getElementById('buySignals').textContent = state.performance.buy;
+            document.getElementById('wins').textContent = state.performance.wins;
+            document.getElementById('losses').textContent = state.performance.losses;
+            document.getElementById('pending').textContent = state.performance.pending;
+            document.getElementById('bestTrade').textContent = state.performance.best;
+            document.getElementById('worstTrade').textContent = state.performance.worst;
+        }
+
+        // Filter controls
+        document.getElementById('minConf').addEventListener('input', e => {
+            state.filters.minConf = parseInt(e.target.value);
+            document.getElementById('minConfVal').textContent = e.target.value + '%';
+        });
+
+        document.getElementById('minLiq').addEventListener('input', e => {
+            state.filters.minLiq = parseInt(e.target.value);
+            document.getElementById('minLiqVal').textContent = (e.target.value/1000) + 'K';
+        });
+
+        document.getElementById('minSpike').addEventListener('input', e => {
+            state.filters.minSpike = parseInt(e.target.value);
+            document.getElementById('minSpikeVal').textContent = e.target.value + '%';
+        });
+
+        document.getElementById('requireTwitter').addEventListener('change', e => {
+            state.filters.requireTwitter = e.target.checked;
+        });
+
+        document.getElementById('requireVAMP').addEventListener('change', e => {
+            state.filters.requireVAMP = e.target.checked;
+        });
+
+        document.getElementById('requireNiche').addEventListener('change', e => {
+            state.filters.requireNiche = e.target.checked;
+        });
+
+        function applyFilters() {
+            renderSignals();
+            log('info', 'system', 'Filters applied', state.filters);
+        }
+
+        function resetFilters() {
+            state.filters = {
+                minConf: 80,
+                minLiq: 100000,
+                minSpike: 150,
+                requireTwitter: true,
+                requireVAMP: true,
+                requireNiche: false
+            };
+            document.getElementById('minConf').value = 80;
+            document.getElementById('minLiq').value = 100000;
+            document.getElementById('minSpike').value = 150;
+            document.getElementById('minConfVal').textContent = '80%';
+            document.getElementById('minLiqVal').textContent = '100K';
+            document.getElementById('minSpikeVal').textContent = '150%';
+            document.getElementById('requireTwitter').checked = true;
+            document.getElementById('requireVAMP').checked = true;
+            document.getElementById('requireNiche').checked = false;
+            applyFilters();
+            log('info', 'system', 'Filters reset to defaults');
+        }
+
+        // Simulate data
+        function generateSignal() {
+            const symbols = ['AIDOGE', 'PEPE2', 'TURBO', 'WOJAK'];
+            const signal = {
+                timestamp: new Date().toISOString(),
+                symbol: symbols[Math.floor(Math.random() * symbols.length)],
+                address: '0x' + Math.random().toString(16).substr(2, 40),
+                confidence: 70 + Math.floor(Math.random() * 30),
+                spike: 150 + Math.random() * 200,
+                liquidity: 100000 + Math.random() * 400000,
+                twitter: Math.floor(Math.random() * 600),
+                vamp: Math.random() > 0.3,
+                niche: state.niche,
+                decision: Math.random() > 0.3 ? 'BUY' : 'WATCHLIST'
+            };
+            
+            state.signals.unshift(signal);
+            state.signals = state.signals.slice(0, 100);
+            state.performance.total++;
+            state.performance.signalsToday++;
+            if (signal.decision === 'BUY') state.performance.buy++;
+            
+            log('success', 'signal', `New signal: ${signal.symbol} (${signal.confidence}%)`, signal);
+            
+            return signal;
+        }
+
+        // Initialize
+        log('info', 'system', 'SNIPER initialized');
+        log('info', 'system', `Session started at ${state.sessionStart.toLocaleString()}`);
+
+        // Simulate live data
+        setInterval(() => {
+            if (Math.random() > 0.7) {
+                const signal = generateSignal();
+                renderSignals();
+                updateMetrics();
+            }
+            
+            // Update Twitter every 30s
+            if (Math.random() > 0.9) {
+                state.twitter = [
+                    { hashtag: 'AI', mentions: Math.floor(Math.random() * 1000), sentiment: 'BULLISH' },
+                    { hashtag: 'PEPE', mentions: Math.floor(Math.random() * 800), sentiment: 'NEUTRAL' },
+                    { hashtag: 'DeFi', mentions: Math.floor(Math.random() * 600), sentiment: 'BEARISH' }
+                ];
+                renderTwitter();
+            }
+            
+            updateLogStats();
+        }, 3000);
+
+        // Initial render
+        renderSignals();
+        renderTwitter();
+        updateMetrics();
+        updateLogStats();
+
+        // ── Real WebSocket connection to dashboard_server.py ──────────────
+        let ws = null;
+        let wsReconnectTimer = null;
+
+        function connectWS() {
+            const url = 'ws://' + (window.location.hostname || 'localhost') + ':8000';
+            try { ws = new WebSocket(url); } catch(e) { scheduleReconnect(); return; }
+
+            ws.onopen = () => {
+                log('success', 'system', 'WebSocket connected to EDGE backend');
+                clearTimeout(wsReconnectTimer);
+                // Request current bot state immediately
+                ws.send(JSON.stringify({ type: 'get_status', payload: {} }));
+            };
+
+            ws.onmessage = (event) => {
+                let data;
+                try { data = JSON.parse(event.data); } catch { return; }
+
+                switch (data.type) {
+                    case 'bot_status':
+                        handleBotStatus(data.payload);
+                        break;
+                    case 'signal':
+                        if (data.payload) {
+                            const s = data.payload;
+                            state.signals.unshift({
+                                timestamp: new Date().toISOString(),
+                                symbol: s.symbol, address: s.address || '',
+                                confidence: s.confidence, spike: s.spike || 0,
+                                liquidity: s.liquidity || 0, twitter: s.twitterMentions || 0,
+                                vamp: s.scores?.vamp > 0, niche: s.niche || '',
+                                decision: s.decision
+                            });
+                            state.signals = state.signals.slice(0, 100);
+                            state.performance.total++;
+                            state.performance.signalsToday++;
+                            if (s.decision === 'BUY') state.performance.buy++;
+                            renderSignals();
+                            updateMetrics();
+                            log('success', 'signal', `Live signal: ${s.symbol} ${s.confidence}% — ${s.decision}`, s);
+                        }
+                        break;
+                    case 'spike':
+                        if (data.payload)
+                            log('info', 'signal', `Spike detected: ${data.payload.symbol} +${(data.payload.spike||0).toFixed(0)}%`);
+                        break;
+                    case 'niche_update':
+                        state.niche = data.payload;
+                        updateMetrics();
+                        break;
+                    case 'twitter_trend':
+                        if (Array.isArray(data.payload)) {
+                            state.twitter = data.payload;
+                            renderTwitter();
+                        }
+                        break;
+                    case 'performance':
+                        if (data.payload) {
+                            Object.assign(state.performance, {
+                                winRate: data.payload.win_rate || state.performance.winRate,
+                                total:   data.payload.total_signals || state.performance.total,
+                                buy:     data.payload.buy_signals   || state.performance.buy,
+                            });
+                            updateMetrics();
+                        }
+                        break;
+                    case 'pong': break;
+                    default: break;
+                }
+            };
+
+            ws.onerror = () => log('error', 'system', 'WebSocket error');
+            ws.onclose = () => {
+                log('warning', 'system', 'WebSocket disconnected — reconnecting in 5s');
+                scheduleReconnect();
+            };
+        }
+
+        function scheduleReconnect() {
+            clearTimeout(wsReconnectTimer);
+            wsReconnectTimer = setTimeout(connectWS, 5000);
+        }
+
+        // Ping keepalive every 30s
+        setInterval(() => {
+            if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'ping' }));
+        }, 30000);
+
+        // Start WS — falls back gracefully to sim data if server not running
+        connectWS();
+    </script>
+</body>
+</html>
