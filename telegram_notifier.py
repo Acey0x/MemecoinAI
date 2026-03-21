@@ -30,7 +30,7 @@ import threading
 # ============================================
 
 BOT_TOKEN      = "8737080386:AAGmo6evhO--uv8jMByPzeq62r3iN2we18w"
-CHAT_ID        = "-1002568405556"       # supergroup chat ID (strip /c/ prefix, add -100)
+CHAT_ID        = "-1003568405556"       # supergroup chat ID (strip /c/ prefix, add -100)
 SIGNAL_THREAD  = 3                      # https://t.me/c/3568405556/3
 PNL_THREAD     = 6                      # https://t.me/c/3568405556/6
 

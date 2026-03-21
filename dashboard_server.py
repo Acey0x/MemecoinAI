@@ -302,24 +302,27 @@ async def main():
     port = int(os.environ.get('PORT', 8000))
     host = '0.0.0.0'
 
-    async def process_request(path, request_headers):
-        """Handle plain HTTP requests on the same port as WebSocket."""
-        # WebSocket upgrade requests pass through to the WS handler
-        if request_headers.get('Upgrade', '').lower() == 'websocket':
-            return None  # let websockets handle it
-        body, mime = get_http_response(path)
+    async def process_request(connection, request):
+        """Handle HTTP requests on the WS port. websockets 12+ API.
+        request.path -> str, request.headers -> Headers
+        Return None to let websockets handle the WS upgrade.
+        """
+        from websockets.datastructures import Headers
+        from websockets.http11 import Response
+
+        if request.headers.get('Upgrade', '').lower() == 'websocket':
+            return None
+
+        body, mime = get_http_response(request.path)
         if body is not None:
-            from websockets.datastructures import Headers
             headers = Headers([
                 ('Content-Type', mime),
                 ('Content-Length', str(len(body))),
                 ('Cache-Control', 'no-cache'),
                 ('Access-Control-Allow-Origin', '*'),
             ])
-            from websockets.http11 import Response
             return Response(200, 'OK', headers, body)
-        from websockets.datastructures import Headers
-        from websockets.http11 import Response
+
         headers = Headers([('Content-Type', 'text/plain'), ('Content-Length', '9')])
         return Response(404, 'Not Found', headers, b'Not found')
 

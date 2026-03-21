@@ -137,6 +137,7 @@
     <div class="border-b border-gray-800 px-6 flex gap-8">
         <button class="tab py-3 text-sm tab-active" onclick="switchTab('signals')">SIGNALS</button>
         <button class="tab py-3 text-sm" onclick="switchTab('twitter')">TWITTER</button>
+        <button class="tab py-3 text-sm" onclick="switchTab('coins')">COINS ▸</button>
         <button class="tab py-3 text-sm" onclick="switchTab('filters')">FILTERS</button>
         <button class="tab py-3 text-sm" onclick="switchTab('logs')">LOGS</button>
         <button class="tab py-3 text-sm" onclick="switchTab('control')">CONTROL</button>
@@ -223,6 +224,56 @@
                         </div>
                     </div>
                 </div>
+            </div>
+        </div>
+
+
+        <!-- COINS TAB -->
+        <div id="tab-coins" class="tab-content hidden">
+
+            <!-- Top bar -->
+            <div class="flex items-center justify-between mb-5">
+                <div class="flex items-center gap-4">
+                    <div class="text-xs text-gray-500">WATCHING <span id="coinsCount" style="color:var(--yellow);font-weight:700">0</span> COINS</div>
+                    <div class="text-xs text-gray-500">|</div>
+                    <div class="text-xs text-gray-500">NEAR BUY <span id="coinsNearBuy" style="color:var(--green);font-weight:700">0</span></div>
+                    <div class="text-xs text-gray-500">|</div>
+                    <div class="text-xs text-gray-500">UPGRADED <span id="coinsUpgraded" style="color:var(--green);font-weight:700">0</span> TODAY</div>
+                </div>
+                <div class="flex items-center gap-3">
+                    <select id="coinSort" onchange="renderCoins()" style="background:#111;border:1px solid #333;color:#fff;padding:6px 10px;font-family:inherit;font-size:12px;cursor:pointer">
+                        <option value="conf">SORT: CONFIDENCE</option>
+                        <option value="spike">SORT: SPIKE %</option>
+                        <option value="liq">SORT: LIQUIDITY</option>
+                        <option value="time">SORT: NEWEST</option>
+                        <option value="score">SORT: MOMENTUM</option>
+                    </select>
+                    <button class="btn" onclick="clearExpiredCoins()">CLEAR STALE</button>
+                    <button class="btn btn-primary" onclick="exportWatchlist()">EXPORT</button>
+                </div>
+            </div>
+
+            <!-- Threshold line -->
+            <div class="flex items-center gap-3 mb-5 px-1">
+                <div class="text-xs text-gray-600">MIN DISPLAY:</div>
+                <input type="range" min="40" max="90" value="55" step="5" id="coinThreshold"
+                    style="width:160px"
+                    oninput="document.getElementById('coinThresholdVal').textContent=this.value+'%'; renderCoins()">
+                <span id="coinThresholdVal" class="text-xs" style="color:var(--yellow)">55%</span>
+                <div class="flex-1 h-px bg-gray-800"></div>
+                <div class="text-xs text-gray-600">BUY ZONE ≥ <span style="color:var(--green)">80%</span></div>
+            </div>
+
+            <!-- Coin grid -->
+            <div id="coinsGrid" class="grid gap-4" style="grid-template-columns: repeat(auto-fill, minmax(320px,1fr))">
+                <!-- populated by renderCoins() -->
+            </div>
+
+            <!-- Empty state -->
+            <div id="coinsEmpty" class="text-center py-20 text-gray-600" style="display:none">
+                <div style="font-size:32px;margin-bottom:12px">◎</div>
+                <div class="text-sm">No coins in watch range yet</div>
+                <div class="text-xs mt-2">Tokens with confidence ≥ threshold will appear here</div>
             </div>
         </div>
 
@@ -605,6 +656,206 @@
             }
         }
 
+
+        // ── COIN WATCHLIST ────────────────────────────────────────────
+        let watchlist = {};  // address -> coinEntry
+
+        function upsertCoin(s) {
+            const addr = s.address || s.token_address || ('sim_' + s.symbol);
+            const existing = watchlist[addr] || {};
+            watchlist[addr] = {
+                address:    addr,
+                symbol:     s.symbol || s.token_symbol || '???',
+                confidence: s.confidence || s.total_confidence || 0,
+                spike:      s.spike || s.spike_pct || 0,
+                liquidity:  s.liquidity || 0,
+                twitter:    s.twitterMentions || s.twitter_mentions || s.twitter || 0,
+                niche:      s.niche || '—',
+                decision:   s.decision || 'WATCHLIST',
+                price:      s.price || 0,
+                scores: {
+                    momentum: s.scores?.momentum || s.momentum_score || 0,
+                    twitter:  s.scores?.twitter  || s.twitter_score  || 0,
+                    liquidity:s.scores?.liquidity || s.liquidity_score|| 0,
+                    vamp:     s.scores?.vamp      || s.vamp_score     || 0,
+                    niche:    s.scores?.niche     || s.niche_score    || 0,
+                },
+                firstSeen:  existing.firstSeen || Date.now(),
+                lastSeen:   Date.now(),
+                peakConf:   Math.max(existing.peakConf || 0, s.confidence || 0),
+                upgraded:   existing.upgraded || (s.decision === 'BUY' && existing.decision !== 'BUY'),
+                prevConf:   existing.confidence || 0,
+            };
+            if (s.decision === 'BUY' && existing.decision !== 'BUY') {
+                watchlist[addr].upgraded = true;
+            }
+        }
+
+        function renderCoins() {
+            const threshold = parseInt(document.getElementById('coinThreshold').value);
+            const sortBy    = document.getElementById('coinSort').value;
+            const grid      = document.getElementById('coinsGrid');
+            const empty     = document.getElementById('coinsEmpty');
+
+            let coins = Object.values(watchlist).filter(c => c.confidence >= threshold);
+
+            // sort
+            coins.sort((a, b) => {
+                if (sortBy === 'spike')  return b.spike - a.spike;
+                if (sortBy === 'liq')    return b.liquidity - a.liquidity;
+                if (sortBy === 'time')   return b.lastSeen - a.lastSeen;
+                if (sortBy === 'score')  return b.scores.momentum - a.scores.momentum;
+                return b.confidence - a.confidence;
+            });
+
+            // header counts
+            const nearBuy   = Object.values(watchlist).filter(c => c.confidence >= 70 && c.decision !== 'BUY').length;
+            const upgraded  = Object.values(watchlist).filter(c => c.upgraded).length;
+            document.getElementById('coinsCount').textContent    = Object.keys(watchlist).length;
+            document.getElementById('coinsNearBuy').textContent  = nearBuy;
+            document.getElementById('coinsUpgraded').textContent = upgraded;
+
+            if (coins.length === 0) {
+                grid.innerHTML = '';
+                empty.style.display = '';
+                return;
+            }
+            empty.style.display = 'none';
+
+            grid.innerHTML = coins.map(c => coinCard(c)).join('');
+        }
+
+        function coinCard(c) {
+            const conf    = c.confidence;
+            const isBuy   = c.decision === 'BUY';
+            const isNear  = conf >= 70 && !isBuy;
+            const borderC = isBuy ? 'var(--green)' : isNear ? 'var(--yellow)' : '#2a2a2a';
+            const confC   = isBuy ? 'var(--green)' : isNear ? 'var(--yellow)' : '#888';
+
+            // score bar helper
+            function sbar(val, max, color) {
+                const pct = Math.min(100, (val / max) * 100);
+                return `<div style="flex:1;height:3px;background:#1a1a1a;border-radius:2px;overflow:hidden">
+                    <div style="width:${pct}%;height:100%;background:${color};transition:width .3s"></div></div>`;
+            }
+
+            const ago = Math.floor((Date.now() - c.lastSeen) / 60000);
+            const agoStr = ago < 1 ? 'just now' : ago < 60 ? `${ago}m ago` : `${Math.floor(ago/60)}h ago`;
+
+            const dexUrl = `https://dexscreener.com/ethereum/${c.address}`;
+            const shortAddr = c.address.startsWith('sim_') ? '—' :
+                (c.address.slice(0,6) + '...' + c.address.slice(-4));
+
+            // Delta indicator
+            const delta = c.confidence - (c.prevConf || c.confidence);
+            const deltaStr = delta > 0 ? `<span style="color:var(--green);font-size:10px">▲${delta.toFixed(0)}</span>`
+                           : delta < 0 ? `<span style="color:var(--red);font-size:10px">▼${Math.abs(delta).toFixed(0)}</span>`
+                           : '';
+
+            return `
+            <div style="background:#080808;border:1px solid ${borderC};padding:16px;transition:border-color .2s;position:relative">
+                ${isBuy ? '<div style="position:absolute;top:0;right:0;background:var(--green);color:#000;font-size:10px;font-weight:700;padding:2px 8px">BUY</div>' :
+                  isNear ? '<div style="position:absolute;top:0;right:0;background:var(--yellow);color:#000;font-size:10px;font-weight:700;padding:2px 8px">NEAR</div>' : ''}
+                ${c.upgraded ? '<div style="position:absolute;top:0;left:0;background:#003300;color:var(--green);font-size:10px;padding:2px 8px">↑ UPGRADED</div>' : ''}
+
+                <!-- Header -->
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px;${c.upgraded?'margin-top:8px':''}">
+                    <div>
+                        <div style="font-size:18px;font-weight:700;letter-spacing:0.05em">${c.symbol}</div>
+                        <div style="font-size:10px;color:#444;margin-top:2px">${shortAddr}</div>
+                    </div>
+                    <div style="text-align:right">
+                        <div style="font-size:24px;font-weight:700;color:${confC}">${conf.toFixed(0)}% ${deltaStr}</div>
+                        <div style="font-size:10px;color:#555">${agoStr}</div>
+                    </div>
+                </div>
+
+                <!-- Confidence bar -->
+                <div style="margin-bottom:12px">
+                    <div style="height:4px;background:#1a1a1a;border-radius:2px;overflow:hidden;position:relative">
+                        <div style="position:absolute;left:80%;top:0;bottom:0;width:1px;background:#333"></div>
+                        <div style="width:${conf}%;height:100%;background:${confC};transition:width .4s;border-radius:2px"></div>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;font-size:9px;color:#333;margin-top:2px">
+                        <span>0</span><span style="color:#555">BUY→</span><span>100</span>
+                    </div>
+                </div>
+
+                <!-- Key metrics -->
+                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px">
+                    <div style="background:#0d0d0d;padding:8px;text-align:center">
+                        <div style="font-size:10px;color:#555;margin-bottom:3px">SPIKE</div>
+                        <div style="font-size:13px;font-weight:700;color:var(--green)">+${c.spike.toFixed(0)}%</div>
+                    </div>
+                    <div style="background:#0d0d0d;padding:8px;text-align:center">
+                        <div style="font-size:10px;color:#555;margin-bottom:3px">LIQUIDITY</div>
+                        <div style="font-size:13px;font-weight:700">$${c.liquidity >= 1000000 ? (c.liquidity/1000000).toFixed(1)+'M' : c.liquidity >= 1000 ? (c.liquidity/1000).toFixed(0)+'K' : c.liquidity.toFixed(0)}</div>
+                    </div>
+                    <div style="background:#0d0d0d;padding:8px;text-align:center">
+                        <div style="font-size:10px;color:#555;margin-bottom:3px">NICHE</div>
+                        <div style="font-size:10px;font-weight:700;color:var(--yellow)">${c.niche}</div>
+                    </div>
+                </div>
+
+                <!-- Score breakdown -->
+                <div style="space-y:4px;margin-bottom:12px">
+                    <div style="font-size:9px;color:#444;margin-bottom:6px;letter-spacing:.08em">SCORE BREAKDOWN</div>
+                    ${[
+                        ['MOM', c.scores.momentum, 30, 'var(--green)'],
+                        ['TWI', c.scores.twitter,  25, '#1da1f2'],
+                        ['LIQ', c.scores.liquidity,20, 'var(--yellow)'],
+                        ['VMP', c.scores.vamp,     15, '#aa44ff'],
+                        ['NCH', c.scores.niche,    10, '#ff7700'],
+                    ].map(([label, val, max, col]) => `
+                        <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
+                            <div style="font-size:9px;color:#444;width:24px">${label}</div>
+                            ${sbar(val, max, col)}
+                            <div style="font-size:9px;color:#555;width:28px;text-align:right">${val}/${max}</div>
+                        </div>`).join('')}
+                </div>
+
+                <!-- Twitter count -->
+                ${c.twitter > 0 ? `<div style="font-size:10px;color:#444;margin-bottom:10px">🐦 ${c.twitter} mentions</div>` : ''}
+
+                <!-- Actions -->
+                <div style="display:flex;gap:6px">
+                    ${c.address && !c.address.startsWith('sim_')
+                        ? `<a href="${dexUrl}" target="_blank" style="flex:1;text-align:center;padding:6px;background:#111;border:1px solid #333;color:#888;font-size:11px;text-decoration:none;cursor:pointer">DEXSCREENER ↗</a>`
+                        : `<div style="flex:1;padding:6px;background:#0d0d0d;border:1px solid #1a1a1a;color:#333;font-size:11px;text-align:center">NO ADDR</div>`}
+                    <button onclick="pinCoin('${c.address}')" style="padding:6px 10px;background:#111;border:1px solid #333;color:#666;font-size:11px;cursor:pointer" title="Pin to top">📌</button>
+                    <button onclick="removeCoin('${c.address}')" style="padding:6px 10px;background:#111;border:1px solid var(--red);color:var(--red);font-size:11px;cursor:pointer" title="Remove">✕</button>
+                </div>
+            </div>`;
+        }
+
+        function removeCoin(addr) {
+            delete watchlist[addr];
+            renderCoins();
+        }
+
+        function pinCoin(addr) {
+            if (watchlist[addr]) {
+                watchlist[addr].confidence = 100; // float to top
+                renderCoins();
+            }
+        }
+
+        function clearExpiredCoins() {
+            const cutoff = Date.now() - 60 * 60 * 1000; // 1 hour
+            Object.keys(watchlist).forEach(k => {
+                if (watchlist[k].lastSeen < cutoff) delete watchlist[k];
+            });
+            renderCoins();
+        }
+
+        function exportWatchlist() {
+            const blob = new Blob([JSON.stringify(Object.values(watchlist), null, 2)], {type:'application/json'});
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `watchlist_${new Date().toISOString().slice(0,19)}.json`;
+            a.click();
+        }
+
         // State
         let state = {
             signals: [],
@@ -914,6 +1165,8 @@
                 decision: Math.random() > 0.3 ? 'BUY' : 'WATCHLIST'
             };
             
+            upsertCoin(signal);
+            renderCoins();
             state.signals.unshift(signal);
             state.signals = state.signals.slice(0, 100);
             state.performance.total++;
@@ -988,6 +1241,8 @@
                     case 'signal':
                         if (data.payload) {
                             const s = data.payload;
+                            upsertCoin(s);
+                            renderCoins();
                             state.signals.unshift({
                                 timestamp: new Date().toISOString(),
                                 symbol: s.symbol, address: s.address || '',
