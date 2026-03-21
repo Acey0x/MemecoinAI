@@ -961,7 +961,13 @@
         let wsReconnectTimer = null;
 
         function connectWS() {
-            const url = 'ws://' + (window.location.hostname || 'localhost') + ':8000';
+            // Railway: wss://your-service.railway.app (no port)
+            // Local:   ws://localhost:8000
+            const isLocal = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+            const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+            const host  = window.location.hostname || 'localhost';
+            const port  = isLocal ? ':8000' : '';
+            const url   = `${proto}://${host}${port}`;
             try { ws = new WebSocket(url); } catch(e) { scheduleReconnect(); return; }
 
             ws.onopen = () => {

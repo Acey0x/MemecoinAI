@@ -40,11 +40,20 @@ class DashboardHTTPHandler(SimpleHTTPRequestHandler):
         # Suppress HTTP logs
         pass
 
-def run_http_server(port=3000):
-    """Run HTTP server in background thread"""
-    server = HTTPServer(('localhost', port), DashboardHTTPHandler)
-    print(f"📊 Dashboard: http://localhost:{port}/dashboard.html")
-    server.serve_forever()
+def get_http_response(path):
+    """Serve static files for HTTP requests on the WS port."""
+    import os, mimetypes
+    if path in ('/', ''):
+        path = '/dashboard.html'
+    # Strip leading slash, resolve to local file
+    filename = path.lstrip('/')
+    if os.path.isfile(filename):
+        mime, _ = mimetypes.guess_type(filename)
+        mime = mime or 'text/plain'
+        with open(filename, 'rb') as f:
+            body = f.read()
+        return body, mime
+    return None, None
 
 # ============================================
 # WEBSOCKET SERVER (real-time updates)
@@ -263,9 +272,7 @@ async def main():
     print("="*60)
     print()
     
-    # Start HTTP server in background thread
-    http_thread = threading.Thread(target=run_http_server, daemon=True)
-    http_thread.start()
+    # HTTP is served on the same port via process_request (no separate thread needed)
     
     # Create signal aggregator
     aggregator = SignalAggregator()
@@ -281,17 +288,45 @@ async def main():
     # Create WebSocket server
     ws_server = WebSocketServer(aggregator)
     
-    print(f"🔌 WebSocket: ws://localhost:8000")
+    
     print()
     print("✅ System ready!")
-    print("📊 Open http://localhost:3000/dashboard.html in your browser")
+    
     print()
     print("Press Ctrl+C to stop")
     print("="*60)
     print()
     
     # Start WebSocket server and monitoring loop
-    async with websockets.serve(ws_server.handler, 'localhost', 8000):
+    import os
+    port = int(os.environ.get('PORT', 8000))
+    host = '0.0.0.0'
+
+    async def process_request(path, request_headers):
+        """Handle plain HTTP requests on the same port as WebSocket."""
+        # WebSocket upgrade requests pass through to the WS handler
+        if request_headers.get('Upgrade', '').lower() == 'websocket':
+            return None  # let websockets handle it
+        body, mime = get_http_response(path)
+        if body is not None:
+            from websockets.datastructures import Headers
+            headers = Headers([
+                ('Content-Type', mime),
+                ('Content-Length', str(len(body))),
+                ('Cache-Control', 'no-cache'),
+                ('Access-Control-Allow-Origin', '*'),
+            ])
+            from websockets.http11 import Response
+            return Response(200, 'OK', headers, body)
+        from websockets.datastructures import Headers
+        from websockets.http11 import Response
+        headers = Headers([('Content-Type', 'text/plain'), ('Content-Length', '9')])
+        return Response(404, 'Not Found', headers, b'Not found')
+
+    print(f"🚀 EDGE running on port {port}")
+    print(f"📊 Dashboard: https://your-service.railway.app/dashboard.html")
+    print(f"🔌 WebSocket: wss://your-service.railway.app/")
+    async with websockets.serve(ws_server.handler, host, port, process_request=process_request):
         await monitoring_loop(aggregator, ws_server, tg, ctrl)
 
 if __name__ == "__main__":
