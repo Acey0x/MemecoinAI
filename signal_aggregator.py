@@ -382,9 +382,10 @@ class SignalAggregator:
         print("Running VAMP evaluation...")
         evaluation = self.evaluator.evaluate_token(token_address)
         
-        # 2. Get Twitter data
-        print("Fetching Twitter sentiment...")
-        twitter_data = self._get_twitter_data(spike_data.get('symbol', ''))
+        # 2. Get Twitter data (derived from on-chain txn activity)
+        print("Fetching on-chain activity for social proxy...")
+        pair_data = evaluation.raw_data if hasattr(evaluation, 'raw_data') else {}
+        twitter_data = self._get_twitter_data(spike_data.get('symbol', ''), pair_data)
         
         # 3. Calculate aggregated confidence
         signal = self.calculate_confidence(spike_data, twitter_data, evaluation)
@@ -406,20 +407,37 @@ class SignalAggregator:
         
         return signal
     
-    def _get_twitter_data(self, symbol: str) -> Dict:
-        """Get Twitter data for a token symbol"""
-        
-        # Simulate Twitter data
-        # In production, query Twitter API for mentions of symbol
-        
-        mentions = int(100 + 400 * (hash(symbol + str(time.time())) % 100) / 100)
-        sentiments = ['BULLISH', 'NEUTRAL', 'BEARISH']
-        sentiment = sentiments[hash(symbol) % 3]
-        
+    def _get_twitter_data(self, symbol: str, pair_data: dict = None) -> Dict:
+        """
+        Derive Twitter-proxy score from on-chain activity since we don't
+        have a Twitter API key.  Uses buy/sell txn counts + volume trend
+        as a social-proxy signal — high buy activity = bullish sentiment.
+        If pair_data is passed (raw DexScreener pair), use it directly.
+        """
+        if pair_data:
+            txns_h1  = (pair_data.get("txns") or {}).get("h1") or {}
+            txns_h24 = (pair_data.get("txns") or {}).get("h24") or {}
+            buys_h1  = int(txns_h1.get("buys",  0) or 0)
+            sells_h1 = int(txns_h1.get("sells", 0) or 0)
+            buys_h24 = int(txns_h24.get("buys",  0) or 0)
+            total_h1 = buys_h1 + sells_h1
+            
+            # Use total txns as a proxy for "social buzz" (more activity = more interest)
+            mentions = buys_h24  # treat daily buys as social proxy
+            buy_ratio = buys_h1 / total_h1 if total_h1 > 0 else 0.5
+            
+            if buy_ratio > 0.65:   sentiment = "BULLISH"
+            elif buy_ratio < 0.35: sentiment = "BEARISH"
+            else:                  sentiment = "NEUTRAL"
+        else:
+            # No pair data — neutral with zero mentions
+            mentions  = 0
+            sentiment = "NEUTRAL"
+
         return {
-            'mentions': mentions,
-            'sentiment': sentiment,
-            'engagement': mentions * 5,
+            'mentions':   mentions,
+            'sentiment':  sentiment,
+            'engagement': mentions * 3,
             'top_tweets': []
         }
     

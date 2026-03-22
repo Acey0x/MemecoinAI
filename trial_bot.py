@@ -148,13 +148,18 @@ class TrialBot:
         
         # Get trending tokens
         try:
-            trending = self.aggregator.evaluator.client.get_trending_tokens(min_volume_24h=10000)
+            trending = self.aggregator.evaluator.client.get_trending_tokens(
+                min_volume_24h=5000,
+                min_liquidity=20000,
+                min_spike_5m=5.0,
+                limit=20,
+            )
             
             for token in trending[:5]:
                 # Check 5min spike
                 spike = float(token.get('priceChange', {}).get('m5', 0))
                 
-                if spike >= 150:
+                if spike >= 10:  # 10%+ in 5 min
                     self._evaluate_signal(token, spike)
         
         except Exception as e:
@@ -218,28 +223,10 @@ class TrialBot:
             'sentiment': 'BULLISH' if twitter_impact == "EXTREME" else 'NEUTRAL'
         }
         
-        # Get evaluation result (simplified)
-        from crypto_scanner import EvaluationResult, Decision
-        fake_eval = EvaluationResult(
-            token_address=contract,
-            token_name=symbol,
-            token_symbol=symbol,
-            timestamp=datetime.now().isoformat(),
-            token_distribution_score="PASS",
-            vamp_score="PASS",
-            onchain_score="PASS",
-            tokenomics_score="PASS",
-            fundamentals_score="PASS",
-            market_structure_score="PASS",
-            critical_failures=[],
-            high_priority_failures=[],
-            warnings=[],
-            final_decision=Decision.APPROVED,
-            decision_reason="Passed all checks",
-            raw_data={}
-        )
+        # Use real evaluation from CryptoEvaluator (market-data based)
+        real_eval = self.aggregator.evaluator.evaluate_token(contract)
         
-        agg_signal = self.aggregator.calculate_confidence(signal_data, twitter_data, fake_eval)
+        agg_signal = self.aggregator.calculate_confidence(signal_data, twitter_data, real_eval)
         
         # Decision
         if agg_signal.total_confidence >= self.ctrl.config.min_confidence:
@@ -311,11 +298,13 @@ Chart Signals: {', '.join(chart_signals) if chart_signals else 'None'}
         self._log("MONITOR", f"Monitoring {len(self.open_trades)} open positions")
         
         for contract, trade in list(self.open_trades.items()):
-            # Simulate current price (in production, fetch real price)
-            # For now, random walk
-            import random
-            price_change = random.uniform(-0.05, 0.10)  # -5% to +10%
-            current_price = trade.entry_price * (1 + price_change)
+            # Fetch real current price from DexScreener
+            live = self.aggregator.evaluator.client.get_live_price(contract)
+            if live and live.get("price", 0) > 0:
+                current_price = live["price"]
+            else:
+                # Fallback: keep last known price (don't move randomly)
+                current_price = trade.entry_price
             
             pnl_pct = ((current_price - trade.entry_price) / trade.entry_price) * 100
             
@@ -379,8 +368,8 @@ New Balance: ${self.balance:,.2f}
         
         for contract in list(self.open_trades.keys()):
             trade = self.open_trades[contract]
-            # Simulate current price
-            current_price = trade.entry_price * 1.05  # Assume 5% gain
+            live = self.aggregator.evaluator.client.get_live_price(contract)
+            current_price = live["price"] if live and live.get("price", 0) > 0 else trade.entry_price
             self._exit_trade(contract, current_price, reason)
     
     def _log(self, category: str, message: str):

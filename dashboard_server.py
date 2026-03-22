@@ -177,13 +177,15 @@ async def monitoring_loop(aggregator, ws_server, tg=None, ctrl=None):
                 aggregator.update_niche()
                 await ws_server.broadcast('niche_update', aggregator.current_niche.niche)
             
-            # Simulate finding a new spike
-            # In production, this would query DexScreener API
+            # Fetch real trending tokens from DexScreener
             from crypto_scanner import CryptoDataClient
             client = CryptoDataClient()
-            
-            # Get trending tokens
-            trending = client.get_trending_tokens(min_volume_24h=10000)
+            trending = client.get_trending_tokens(
+                min_volume_24h=5000,
+                min_liquidity=20000,
+                min_spike_5m=5.0,   # only tokens moving 5%+ in 5 min
+                limit=20,
+            )
             
             # Respect pause/circuit-breaker
             if ctrl and (ctrl.state.paused or ctrl.state.circuit_broken):
@@ -195,7 +197,7 @@ async def monitoring_loop(aggregator, ws_server, tg=None, ctrl=None):
                 # Check 5min price change for spikes
                 spike_pct = float(token_data.get('priceChange', {}).get('m5', 0))
                 
-                if spike_pct >= 150:
+                if spike_pct >= 10:  # 10%+ in 5 min = significant move
                     # Process this token
                     contract = token_data.get('baseToken', {}).get('address', '')
                     symbol = token_data.get('baseToken', {}).get('symbol', 'Unknown')

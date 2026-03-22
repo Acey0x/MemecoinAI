@@ -1,25 +1,10 @@
 """
-CRYPTO SCANNER
-==============
-
-Core data layer: token evaluation, DexScreener data fetching,
-and decision enum used across all EDGE modules.
-
-CryptoDataClient  - fetches trending tokens from DexScreener API
-CryptoEvaluator   - wraps CryptoDataClient, runs token evaluation pipeline
-EvaluationResult  - dataclass holding a full token evaluation
-Decision          - enum: APPROVED / WATCHLIST / MEDIUM_RISK / HIGH_RISK / AUTO_REJECT
+CRYPTO SCANNER — real DexScreener data, no simulation
 """
-
-import requests
-import time
+import requests, time
 from enum import Enum
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Any
-
-# ============================================
-# DECISION ENUM
-# ============================================
+from typing import Dict, List, Optional
 
 class Decision(Enum):
     APPROVED    = "APPROVED"
@@ -28,225 +13,146 @@ class Decision(Enum):
     HIGH_RISK   = "HIGH_RISK"
     AUTO_REJECT = "AUTO_REJECT"
 
-
-# ============================================
-# EVALUATION RESULT
-# ============================================
-
 @dataclass
 class EvaluationResult:
-    token_address:          str
-    token_name:             str
-    token_symbol:           str
-    timestamp:              str
-
-    # Score buckets (PASS / WARN / FAIL)
-    token_distribution_score: str = "PASS"
-    vamp_score:               str = "PASS"
-    onchain_score:            str = "PASS"
-    tokenomics_score:         str = "PASS"
-    fundamentals_score:       str = "PASS"
-    market_structure_score:   str = "PASS"
-
-    # Failure lists
-    critical_failures:      List[str] = field(default_factory=list)
+    token_address: str; token_name: str; token_symbol: str; timestamp: str
+    token_distribution_score: str = "PASS"; vamp_score: str = "PASS"
+    onchain_score: str = "PASS"; tokenomics_score: str = "PASS"
+    fundamentals_score: str = "PASS"; market_structure_score: str = "PASS"
+    critical_failures: List[str] = field(default_factory=list)
     high_priority_failures: List[str] = field(default_factory=list)
-    warnings:               List[str] = field(default_factory=list)
+    warnings: List[str] = field(default_factory=list)
+    final_decision: Decision = Decision.APPROVED
+    decision_reason: str = ""; raw_data: Dict = field(default_factory=dict)
 
-    # Final verdict
-    final_decision:  Decision = Decision.APPROVED
-    decision_reason: str      = ""
-    raw_data:        Dict     = field(default_factory=dict)
-
-
-# ============================================
-# DEXSCREENER DATA CLIENT
-# ============================================
-
-DEXSCREENER_BASE = "https://api.dexscreener.com/latest/dex"
-
+DEXSCREENER   = "https://api.dexscreener.com"
+REQUEST_DELAY = 0.3
 
 class CryptoDataClient:
-    """
-    Fetches live token data from DexScreener.
-    Falls back to empty list on any network error so the scanner keeps running.
-    """
-
     def __init__(self):
         self.session = requests.Session()
-        self.session.headers.update({"User-Agent": "EDGE/1.0"})
+        self.session.headers.update({"User-Agent": "Mozilla/5.0 (compatible; EDGE/1.0)", "Accept": "application/json"})
+        self._last = 0.0
 
-    # ------------------------------------------------------------------
+    def _get(self, url, params=None):
+        gap = time.time() - self._last
+        if gap < REQUEST_DELAY: time.sleep(REQUEST_DELAY - gap)
+        self._last = time.time()
+        for attempt in range(3):
+            try:
+                r = self.session.get(url, params=params, timeout=12)
+                if r.status_code == 429: time.sleep(2**attempt); continue
+                r.raise_for_status()
+                return r.json()
+            except Exception as e:
+                if attempt == 2: print(f"[DEX] {url}: {e}")
+                else: time.sleep(1)
+        return None
 
-    def get_trending_tokens(
-        self,
-        chain: str = "ethereum",
-        min_volume_24h: float = 10_000,
-        min_liquidity:  float = 50_000,
-        limit: int = 20,
-    ) -> List[Dict]:
-        """
-        Returns trending token pairs from DexScreener sorted by 5-min price change.
-        Each item is a raw DexScreener pair object.
-        """
-        try:
-            # DexScreener "boosted" / trending endpoint
-            url = f"{DEXSCREENER_BASE}/search?q=trending"
-            resp = self.session.get(url, timeout=10)
-            resp.raise_for_status()
-            data = resp.json()
+    def get_trending_tokens(self, chain="ethereum", min_volume_24h=5000, min_liquidity=20000, min_spike_5m=0.0, limit=30):
+        """Trending tokens via DexScreener token-boosts endpoint, enriched with live pair data."""
+        pairs = []
 
-            pairs = data.get("pairs") or []
+        # Primary: boosted/trending list
+        data = self._get(f"{DEXSCREENER}/token-boosts/top/v1")
+        if data and isinstance(data, list):
+            chain_boosts = [b for b in data if b.get("chainId","").lower() == chain.lower()]
+            addresses = [b["tokenAddress"] for b in chain_boosts[:40] if b.get("tokenAddress")]
+            if addresses:
+                pairs = self._fetch_pairs_for_addresses(addresses, chain)
 
-            # Filter to requested chain
-            pairs = [p for p in pairs if p.get("chainId", "").lower() == chain.lower()]
+        # Fallback: search-by-chain
+        if not pairs:
+            result = self._get(f"{DEXSCREENER}/latest/dex/search", params={"q": chain})
+            if result:
+                pairs = [p for p in (result.get("pairs") or []) if p.get("chainId","").lower() == chain.lower()]
 
-            # Apply basic filters
-            filtered = []
-            for p in pairs:
-                vol   = float(p.get("volume",    {}).get("h24", 0) or 0)
-                liq   = float(p.get("liquidity", {}).get("usd", 0) or 0)
-                if vol >= min_volume_24h and liq >= min_liquidity:
-                    filtered.append(p)
+        filtered = []
+        for p in pairs:
+            vol = float((p.get("volume") or {}).get("h24") or 0)
+            liq = float((p.get("liquidity") or {}).get("usd") or 0)
+            m5  = float((p.get("priceChange") or {}).get("m5") or 0)
+            if vol < min_volume_24h or liq < min_liquidity or m5 < min_spike_5m: continue
+            filtered.append(p)
 
-            # Sort by 5-min spike descending
-            filtered.sort(
-                key=lambda p: abs(float(p.get("priceChange", {}).get("m5", 0) or 0)),
-                reverse=True,
-            )
+        filtered.sort(key=lambda p: float((p.get("priceChange") or {}).get("m5") or 0), reverse=True)
+        return filtered[:limit]
 
-            return filtered[:limit]
+    def _fetch_pairs_for_addresses(self, addresses, chain):
+        pairs = []
+        for i in range(0, len(addresses), 30):
+            batch = ",".join(addresses[i:i+30])
+            data = self._get(f"{DEXSCREENER}/latest/dex/tokens/{batch}")
+            if not data: continue
+            seen = set()
+            for p in (data.get("pairs") or []):
+                if p.get("chainId","").lower() != chain.lower(): continue
+                addr = ((p.get("baseToken") or {}).get("address") or "").lower()
+                if addr and addr not in seen:
+                    seen.add(addr); pairs.append(p)
+        return pairs
 
-        except Exception as e:
-            print(f"[CryptoDataClient] get_trending_tokens error: {e}")
-            return []
+    def get_token_pair(self, address, chain="ethereum"):
+        data = self._get(f"{DEXSCREENER}/latest/dex/tokens/{address}")
+        if not data: return None
+        pairs = [p for p in (data.get("pairs") or []) if p.get("chainId","").lower() == chain.lower()]
+        if not pairs: return None
+        return max(pairs, key=lambda p: float((p.get("liquidity") or {}).get("usd") or 0))
 
-    def get_token_pair(self, address: str, chain: str = "ethereum") -> Optional[Dict]:
-        """Fetch a single pair by contract address."""
-        try:
-            url = f"{DEXSCREENER_BASE}/tokens/{address}"
-            resp = self.session.get(url, timeout=10)
-            resp.raise_for_status()
-            data = resp.json()
-            pairs = data.get("pairs") or []
-            # Return the pair on the correct chain with highest liquidity
-            chain_pairs = [p for p in pairs if p.get("chainId", "").lower() == chain.lower()]
-            if not chain_pairs:
-                return None
-            return max(chain_pairs, key=lambda p: float(p.get("liquidity", {}).get("usd", 0) or 0))
-        except Exception as e:
-            print(f"[CryptoDataClient] get_token_pair error: {e}")
-            return None
-
-    def get_price_history(self, pair_address: str, resolution: str = "1") -> List[Dict]:
-        """
-        Fetch OHLCV candles for a pair.
-        resolution: "1" = 1-min, "5" = 5-min, "15" = 15-min, "60" = 1h
-        """
-        try:
-            url = f"{DEXSCREENER_BASE}/pairs/ethereum/{pair_address}/chart?res={resolution}"
-            resp = self.session.get(url, timeout=10)
-            resp.raise_for_status()
-            return resp.json().get("candles", [])
-        except Exception as e:
-            print(f"[CryptoDataClient] get_price_history error: {e}")
-            return []
-
-
-# ============================================
-# CRYPTO EVALUATOR
-# ============================================
+    def get_live_price(self, token_address, chain="ethereum"):
+        """Fetch current price for a token we're monitoring."""
+        pair = self.get_token_pair(token_address, chain)
+        if not pair: return None
+        return {
+            "price":      float(pair.get("priceUsd") or 0),
+            "price_change_m5":  float((pair.get("priceChange") or {}).get("m5")  or 0),
+            "price_change_h1":  float((pair.get("priceChange") or {}).get("h1")  or 0),
+            "liquidity":  float((pair.get("liquidity") or {}).get("usd") or 0),
+            "volume_h24": float((pair.get("volume") or {}).get("h24") or 0),
+        }
 
 class CryptoEvaluator:
-    """
-    Runs the full evaluation pipeline on a token address.
-    Uses CryptoDataClient for market data, returns an EvaluationResult.
-    The heavier security checks (VAMP layers) live in enhanced_vamp.py
-    and are called separately by the trial bot / signal aggregator.
-    """
-
     def __init__(self):
         self.client = CryptoDataClient()
 
-    def evaluate_token(self, token_address: str, chain: str = "ethereum") -> EvaluationResult:
-        """
-        Quick evaluation from market data alone.
-        Returns APPROVED / MEDIUM_RISK / HIGH_RISK based on liquidity and volume.
-        Full VAMP security check is done separately by EnhancedVAMPDetector.
-        """
+    def evaluate_token(self, token_address, chain="ethereum"):
         from datetime import datetime
-
-        base = EvaluationResult(
-            token_address=token_address,
-            token_name="Unknown",
-            token_symbol="Unknown",
-            timestamp=datetime.now().isoformat(),
-        )
-
+        base = EvaluationResult(token_address=token_address, token_name="Unknown",
+                                token_symbol="Unknown", timestamp=datetime.now().isoformat())
         try:
             pair = self.client.get_token_pair(token_address, chain)
             if not pair:
-                base.final_decision  = Decision.HIGH_RISK
-                base.decision_reason = "No pair data found on DexScreener"
+                base.final_decision = Decision.HIGH_RISK
+                base.decision_reason = "No pair data on DexScreener"
                 base.high_priority_failures.append("No DexScreener pair")
                 return base
-
-            # Populate names
-            base_token = pair.get("baseToken", {})
-            base.token_name   = base_token.get("name",   "Unknown")
-            base.token_symbol = base_token.get("symbol", "Unknown")
-            base.raw_data     = pair
-
-            liquidity = float(pair.get("liquidity", {}).get("usd", 0) or 0)
-            volume_24h = float(pair.get("volume", {}).get("h24", 0) or 0)
-            age_hours  = self._pair_age_hours(pair)
-
-            # ── Scoring ──────────────────────────────────────────────
+            bt = pair.get("baseToken") or {}
+            base.token_name = bt.get("name","Unknown"); base.token_symbol = bt.get("symbol","Unknown")
+            base.raw_data = pair
+            liq  = float((pair.get("liquidity") or {}).get("usd") or 0)
+            vol  = float((pair.get("volume") or {}).get("h24") or 0)
+            txns = (pair.get("txns") or {}).get("h1") or {}
+            buys = int(txns.get("buys", 0) or 0); sells = int(txns.get("sells", 0) or 0)
             failures = []
-
-            if liquidity < 10_000:
-                failures.append(f"Very low liquidity: ${liquidity:,.0f}")
-                base.market_structure_score = "FAIL"
-
-            if volume_24h < 5_000:
-                failures.append(f"Very low volume: ${volume_24h:,.0f}")
-                base.fundamentals_score = "WARN"
-
-            if age_hours is not None and age_hours < 1:
-                failures.append(f"Token very new: {age_hours:.1f}h old")
-                base.onchain_score = "WARN"
-
+            if liq < 10000: failures.append(f"Low liq ${liq:,.0f}"); base.market_structure_score = "FAIL"
+            if vol < 1000:  failures.append(f"Low vol ${vol:,.0f}"); base.fundamentals_score = "WARN"
+            if buys+sells > 0 and sells/(buys+sells) > 0.75:
+                failures.append(f"High sell pressure"); base.market_structure_score = "WARN"
             if failures:
                 base.warnings = failures
-                if any("FAIL" in [
-                    base.market_structure_score,
-                    base.onchain_score,
-                    base.vamp_score,
-                ]):
-                    base.final_decision  = Decision.MEDIUM_RISK
-                    base.decision_reason = "; ".join(failures)
-                else:
-                    base.final_decision  = Decision.WATCHLIST
-                    base.decision_reason = "; ".join(failures)
+                critical = any(getattr(base,f)=="FAIL" for f in ["market_structure_score","vamp_score","onchain_score"])
+                base.final_decision = Decision.MEDIUM_RISK if critical else Decision.WATCHLIST
+                base.decision_reason = "; ".join(failures)
             else:
-                base.final_decision  = Decision.APPROVED
-                base.decision_reason = f"Liq ${liquidity:,.0f} | Vol ${volume_24h:,.0f}"
-
+                base.final_decision = Decision.APPROVED
+                base.decision_reason = f"Liq ${liq:,.0f} | Vol ${vol:,.0f}"
         except Exception as e:
-            print(f"[CryptoEvaluator] evaluate_token error: {e}")
-            base.final_decision  = Decision.MEDIUM_RISK
-            base.decision_reason = f"Evaluation error: {e}"
-            base.warnings.append(str(e))
-
+            print(f"[Evaluator] {e}"); base.final_decision = Decision.MEDIUM_RISK; base.decision_reason = str(e)
         return base
 
-    def _pair_age_hours(self, pair: Dict) -> Optional[float]:
-        """Return pair age in hours, or None if not available."""
+    def _pair_age_hours(self, pair):
         try:
-            created_at = pair.get("pairCreatedAt")
-            if created_at:
-                age_ms = time.time() * 1000 - float(created_at)
-                return age_ms / (1000 * 3600)
-        except Exception:
-            pass
+            c = pair.get("pairCreatedAt")
+            if c: return (time.time()*1000 - float(c)) / 3_600_000
+        except: pass
         return None

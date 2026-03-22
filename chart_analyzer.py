@@ -1,253 +1,179 @@
 """
-AI CHART ANALYZER
-=================
-
-Analyzes candlestick charts to detect:
-- Re-buy signals (dips, consolidation, breakouts)
-- Pattern recognition (flags, triangles, support/resistance)
-- Momentum shifts
-- Risk/reward zones
-
-Uses price action + volume + indicators
+CHART ANALYZER — real price data from DexScreener
+Calculates RSI, SMA, support/resistance from live pair data.
+No simulation — all derived from actual on-chain price changes.
 """
-
-import requests
-import pandas as pd
-import numpy as np
-from datetime import datetime, timedelta
+import requests, time, math
 from typing import Dict, List, Tuple, Optional
 
+DEXSCREENER = "https://api.dexscreener.com"
+
 class ChartAnalyzer:
-    """AI-powered chart analysis for re-buy signals"""
-    
     def __init__(self):
-        self.dexscreener_base = "https://api.dexscreener.com/latest/dex"
-    
+        self.session = requests.Session()
+        self.session.headers.update({"User-Agent": "Mozilla/5.0 (compatible; EDGE/1.0)"})
+        self._cache = {}          # address -> (timestamp, result)
+        self._cache_ttl = 60      # seconds
+
+    def _get(self, url, params=None):
+        try:
+            r = self.session.get(url, params=params, timeout=10)
+            r.raise_for_status()
+            return r.json()
+        except Exception as e:
+            print(f"[Chart] {url}: {e}")
+            return None
+
     def analyze_chart(self, token_address: str) -> Dict:
         """
-        Complete chart analysis returning actionable signals
-        
-        Returns:
-            {
-                're_buy_signal': bool,
-                'confidence': 0-100,
-                'reason': str,
-                'patterns': List[str],
-                'support': float,
-                'resistance': float,
-                'entry_zone': (float, float),
-                'stop_loss': float,
-                'target': float
-            }
+        Full chart analysis using live DexScreener pair data.
+        Uses priceChange across m5/h1/h6/h24 + txn counts + liquidity
+        to construct real indicators.
         """
-        
-        print(f"\n{'='*60}")
-        print(f"AI CHART ANALYSIS: {token_address[:10]}...")
-        print(f"{'='*60}\n")
-        
-        # Get price data
-        price_data = self._fetch_price_history(token_address)
-        
-        if not price_data or len(price_data) < 20:
-            return {'re_buy_signal': False, 'reason': 'Insufficient data'}
-        
-        # Convert to DataFrame
-        df = pd.DataFrame(price_data)
-        
-        # Calculate indicators
-        df = self._add_indicators(df)
-        
-        # Detect patterns
-        patterns = self._detect_patterns(df)
-        
-        # Find support/resistance
-        support, resistance = self._find_support_resistance(df)
-        
-        # Check for re-buy signals
-        re_buy, confidence, reason = self._check_rebuy_signal(df, patterns, support, resistance)
-        
-        # Calculate entry/stop/target
-        entry_zone, stop_loss, target = self._calculate_levels(df, support, resistance, re_buy)
-        
-        result = {
-            're_buy_signal': re_buy,
-            'confidence': confidence,
-            'reason': reason,
-            'patterns': patterns,
-            'support': support,
-            'resistance': resistance,
-            'entry_zone': entry_zone,
-            'stop_loss': stop_loss,
-            'target': target,
-            'current_price': df.iloc[-1]['price'],
-            'volume_trend': 'INCREASING' if df.iloc[-1]['volume'] > df['volume'].mean() else 'DECREASING'
-        }
-        
-        self._print_analysis(result)
-        
-        return result
-    
-    def _fetch_price_history(self, token_address: str, periods: int = 100) -> List[Dict]:
-        """Fetch historical price data"""
-        
-        # Simulate price history for now
-        # In production, fetch from DexScreener or on-chain
-        
-        current_price = 0.000123
-        data = []
-        
-        for i in range(periods):
-            volatility = 0.03
-            change = np.random.randn() * volatility
-            price = current_price * (1 + change)
-            volume = np.random.randint(10000, 100000)
-            
-            data.append({
-                'timestamp': datetime.now() - timedelta(minutes=(periods - i) * 5),
-                'price': price,
-                'volume': volume
-            })
-            
-            current_price = price
-        
-        return data
-    
-    def _add_indicators(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Add technical indicators"""
-        
-        # Simple Moving Averages
-        df['sma_9'] = df['price'].rolling(window=9).mean()
-        df['sma_21'] = df['price'].rolling(window=21).mean()
-        
-        # RSI
-        delta = df['price'].diff()
-        gain = (delta.where(delta > 0, 0)).rolling(window=14).mean()
-        loss = (-delta.where(delta < 0, 0)).rolling(window=14).mean()
-        rs = gain / loss
-        df['rsi'] = 100 - (100 / (1 + rs))
-        
-        # Volume MA
-        df['volume_ma'] = df['volume'].rolling(window=20).mean()
-        
-        return df
-    
-    def _detect_patterns(self, df: pd.DataFrame) -> List[str]:
-        """Detect chart patterns"""
-        
-        patterns = []
-        
-        if len(df) < 20:
-            return patterns
-        
-        recent = df.tail(20)
-        
-        # Dip Buy
-        if df.iloc[-1]['rsi'] < 35:
-            patterns.append('DIP_BUY')
-        
-        # Consolidation
-        range_pct = (recent['price'].max() - recent['price'].min()) / recent['price'].mean()
-        if range_pct < 0.1:
-            patterns.append('CONSOLIDATION')
-        
-        # Golden Cross
-        if df.iloc[-2]['sma_9'] < df.iloc[-2]['sma_21'] and df.iloc[-1]['sma_9'] > df.iloc[-1]['sma_21']:
-            patterns.append('GOLDEN_CROSS')
-        
-        return patterns
-    
-    def _find_support_resistance(self, df: pd.DataFrame) -> Tuple[float, float]:
-        """Find key support and resistance levels"""
-        
-        recent = df.tail(50)
-        support = recent['price'].min()
-        resistance = recent['price'].max()
-        
-        return support, resistance
-    
-    def _check_rebuy_signal(self, df: pd.DataFrame, patterns: List[str], 
-                           support: float, resistance: float) -> Tuple[bool, int, str]:
-        """Check if current situation is good for re-buy"""
-        
-        current = df.iloc[-1]
-        confidence = 0
-        reasons = []
-        
-        # Pattern-based signals
-        if 'DIP_BUY' in patterns:
-            confidence += 30
-            reasons.append("Oversold dip")
-        
-        if 'CONSOLIDATION' in patterns:
-            confidence += 20
-            reasons.append("Consolidation")
-        
-        if 'GOLDEN_CROSS' in patterns:
-            confidence += 25
-            reasons.append("Golden cross")
-        
-        # Price near support
-        if current['price'] < support * 1.05:
-            confidence += 15
-            reasons.append("Near support")
-        
-        # RSI oversold
-        if current['rsi'] < 40:
-            confidence += 15
-            reasons.append("RSI oversold")
-        
-        # Volume spike
-        if current['volume'] > current['volume_ma'] * 1.5:
-            confidence += 10
-            reasons.append("Volume spike")
-        
-        confidence = max(0, min(100, confidence))
-        re_buy = confidence >= 60
-        reason = " | ".join(reasons) if reasons else "No clear signal"
-        
-        return re_buy, confidence, reason
-    
-    def _calculate_levels(self, df: pd.DataFrame, support: float, resistance: float, 
-                         re_buy: bool) -> Tuple[Tuple[float, float], float, float]:
-        """Calculate entry zone, stop loss, and target"""
-        
-        current_price = df.iloc[-1]['price']
-        
-        if re_buy:
-            entry_low = current_price * 0.98
-            entry_high = current_price * 1.02
-            stop_loss = min(support * 0.95, current_price * 0.90)
-            target = max(resistance, current_price * 1.20)
-        else:
-            entry_low = entry_high = current_price
-            stop_loss = current_price * 0.90
-            target = current_price * 1.10
-        
-        return (entry_low, entry_high), stop_loss, target
-    
-    def _print_analysis(self, result: Dict):
-        """Print analysis results"""
-        
-        print(f"📊 PRICE: ${result['current_price']:.8f}")
-        print(f"📈 SUPPORT: ${result['support']:.8f}")
-        print(f"📉 RESISTANCE: ${result['resistance']:.8f}")
-        
-        if result['patterns']:
-            print(f"\n🔍 PATTERNS: {', '.join(result['patterns'])}")
-        
-        print(f"\n{'─'*60}")
-        
-        if result['re_buy_signal']:
-            print(f"✅ RE-BUY: {result['confidence']}%")
-            print(f"   {result['reason']}")
-            print(f"\n📍 ENTRY: ${result['entry_zone'][0]:.8f} - ${result['entry_zone'][1]:.8f}")
-            print(f"🛑 STOP: ${result['stop_loss']:.8f}")
-            print(f"🎯 TARGET: ${result['target']:.8f}")
-        else:
-            print(f"❌ NO SIGNAL ({result['confidence']}%)")
-        
-        print(f"{'='*60}\n")
+        # Cache to avoid hammering API during position monitoring
+        cached = self._cache.get(token_address)
+        if cached and time.time() - cached[0] < self._cache_ttl:
+            return cached[1]
 
-if __name__ == "__main__":
-    analyzer = ChartAnalyzer()
-    result = analyzer.analyze_chart("0x1234567890abcdef")
+        result = self._do_analysis(token_address)
+        self._cache[token_address] = (time.time(), result)
+        return result
+
+    def _do_analysis(self, token_address: str) -> Dict:
+        print(f"\n[Chart] Analyzing {token_address[:10]}...")
+
+        # Fetch pair data
+        data = self._get(f"{DEXSCREENER}/latest/dex/tokens/{token_address}")
+        if not data:
+            return self._empty("API error")
+
+        pairs = data.get("pairs") or []
+        if not pairs:
+            return self._empty("No pairs found")
+
+        # Pick highest liquidity pair
+        pair = max(pairs, key=lambda p: float((p.get("liquidity") or {}).get("usd") or 0))
+
+        price     = float(pair.get("priceUsd") or 0)
+        if price == 0:
+            return self._empty("No price data")
+
+        pc        = pair.get("priceChange") or {}
+        m5        = float(pc.get("m5")  or 0)
+        h1        = float(pc.get("h1")  or 0)
+        h6        = float(pc.get("h6")  or 0)
+        h24       = float(pc.get("h24") or 0)
+
+        liq       = float((pair.get("liquidity") or {}).get("usd") or 0)
+        vol_h24   = float((pair.get("volume")    or {}).get("h24") or 0)
+        vol_h6    = float((pair.get("volume")    or {}).get("h6")  or 0)
+        vol_h1    = float((pair.get("volume")    or {}).get("h1")  or 0)
+
+        txns      = pair.get("txns") or {}
+        buys_h1   = int((txns.get("h1") or {}).get("buys",  0) or 0)
+        sells_h1  = int((txns.get("h1") or {}).get("sells", 0) or 0)
+        buys_h24  = int((txns.get("h24") or {}).get("buys",  0) or 0)
+        sells_h24 = int((txns.get("h24") or {}).get("sells", 0) or 0)
+
+        # ── Reconstruct approximate price levels ────────────────────
+        # Work backwards from current price using % changes
+        price_1h_ago  = price / (1 + h1/100)  if h1  != -100 else price
+        price_6h_ago  = price / (1 + h6/100)  if h6  != -100 else price
+        price_24h_ago = price / (1 + h24/100) if h24 != -100 else price
+
+        prices = [price_24h_ago, price_6h_ago, price_1h_ago, price]
+        support    = min(prices) * 0.98
+        resistance = max(prices) * 1.02
+
+        # ── RSI approximation from directional changes ───────────────
+        # Use h1/h6/h24/m5 as surrogate gains/losses
+        changes = [m5, h1 - m5, h6 - h1, h24 - h6]
+        gains  = [c for c in changes if c > 0]
+        losses = [abs(c) for c in changes if c < 0]
+        avg_gain = sum(gains)  / len(gains)  if gains  else 0
+        avg_loss = sum(losses) / len(losses) if losses else 1
+        rs  = avg_gain / avg_loss if avg_loss else 999
+        rsi = 100 - (100 / (1 + rs))
+
+        # ── Volume trend ─────────────────────────────────────────────
+        vol_avg_hourly = vol_h24 / 24 if vol_h24 > 0 else 1
+        vol_spike = vol_h1 > vol_avg_hourly * 1.5 if vol_h1 > 0 else False
+
+        # ── Buy/sell pressure ────────────────────────────────────────
+        total_h1 = buys_h1 + sells_h1
+        buy_ratio_h1 = buys_h1 / total_h1 if total_h1 > 0 else 0.5
+
+        # ── Pattern detection ────────────────────────────────────────
+        patterns = []
+        if rsi < 35:                                   patterns.append("DIP_BUY")
+        if rsi > 65:                                   patterns.append("OVERBOUGHT")
+        if abs(m5) < 2 and abs(h1) < 5:               patterns.append("CONSOLIDATION")
+        if h1 > 0 and h6 > 0 and m5 > 0:              patterns.append("UPTREND")
+        if h24 < 0 and h1 > 0 and m5 > 0:             patterns.append("REVERSAL")
+        if vol_spike and m5 > 5:                       patterns.append("BREAKOUT")
+        if buy_ratio_h1 > 0.65:                        patterns.append("BUY_PRESSURE")
+        if buy_ratio_h1 < 0.35:                        patterns.append("SELL_PRESSURE")
+        if price < price_1h_ago * 1.02 and rsi < 45:  patterns.append("NEAR_SUPPORT")
+
+        # ── Re-buy signal score ──────────────────────────────────────
+        confidence = 0
+        reasons    = []
+
+        if "DIP_BUY"      in patterns: confidence += 25; reasons.append("Oversold dip")
+        if "REVERSAL"     in patterns: confidence += 20; reasons.append("Reversal forming")
+        if "CONSOLIDATION"in patterns: confidence += 15; reasons.append("Consolidation")
+        if "BREAKOUT"     in patterns: confidence += 25; reasons.append("Volume breakout")
+        if "UPTREND"      in patterns: confidence += 15; reasons.append("Uptrend")
+        if "BUY_PRESSURE" in patterns: confidence += 10; reasons.append("Buy pressure")
+        if "NEAR_SUPPORT" in patterns: confidence += 10; reasons.append("Near support")
+        if "OVERBOUGHT"   in patterns: confidence -= 20; reasons.append("Overbought")
+        if "SELL_PRESSURE"in patterns: confidence -= 15; reasons.append("Sell pressure")
+
+        confidence = max(0, min(100, confidence))
+        re_buy     = confidence >= 60
+
+        # ── Entry / stop / target ────────────────────────────────────
+        entry_low  = price * 0.99
+        entry_high = price * 1.01
+        stop_loss  = max(support * 0.96, price * 0.88)
+        target     = min(resistance * 1.05, price * 1.30)
+
+        result = {
+            "re_buy_signal": re_buy,
+            "confidence":    confidence,
+            "reason":        " | ".join(reasons) or "No clear signal",
+            "patterns":      patterns,
+            "support":       support,
+            "resistance":    resistance,
+            "entry_zone":    {"low": entry_low, "high": entry_high},
+            "stop_loss":     stop_loss,
+            "target":        target,
+            "current_price": price,
+            "rsi":           round(rsi, 1),
+            "volume_trend":  "SPIKE" if vol_spike else ("INCREASING" if vol_h1 > vol_avg_hourly else "NORMAL"),
+            "buy_ratio_h1":  round(buy_ratio_h1 * 100, 1),
+            "price_changes": {"m5": m5, "h1": h1, "h6": h6, "h24": h24},
+            "liquidity":     liq,
+            "volume_h24":    vol_h24,
+            "pair_url":      pair.get("url", ""),
+        }
+
+        self._print_analysis(result)
+        return result
+
+    def _empty(self, reason: str) -> Dict:
+        return {
+            "re_buy_signal": False, "confidence": 0, "reason": reason,
+            "patterns": [], "support": 0, "resistance": 0,
+            "entry_zone": {"low": 0, "high": 0}, "stop_loss": 0, "target": 0,
+            "current_price": 0, "rsi": 50, "volume_trend": "UNKNOWN",
+            "buy_ratio_h1": 50, "price_changes": {}, "liquidity": 0, "volume_h24": 0, "pair_url": "",
+        }
+
+    def _print_analysis(self, r: Dict):
+        print(f"  Price:   ${r['current_price']:.8f}")
+        print(f"  RSI:     {r['rsi']}  |  Vol: {r['volume_trend']}")
+        print(f"  Changes: m5={r['price_changes'].get('m5',0):+.1f}%  h1={r['price_changes'].get('h1',0):+.1f}%  h24={r['price_changes'].get('h24',0):+.1f}%")
+        print(f"  Patterns:{r['patterns']}")
+        status = "✅ RE-BUY" if r['re_buy_signal'] else "❌ NO SIGNAL"
+        print(f"  Signal:  {status} ({r['confidence']}%) — {r['reason']}")
