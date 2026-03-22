@@ -1,1313 +1,701 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>EDGE • Token Scanner</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        
-        body {
-            font-family: 'JetBrains Mono', monospace;
-            background: #000;
-            color: #fff;
-        }
-        
-        :root {
-            --green: #00ff41;
-            --red: #ff0055;
-            --yellow: #ffff00;
-            --gray: #333;
-        }
-        
-        .tab-active {
-            border-bottom: 2px solid var(--green);
-            color: var(--green);
-        }
-        
-        .signal-row {
-            border-left: 3px solid transparent;
-            transition: all 0.15s;
-        }
-        
-        .signal-row:hover {
-            border-left-color: var(--green);
-            background: #111;
-        }
-        
-        .confidence-90 { border-left-color: var(--green); }
-        .confidence-80 { border-left-color: var(--yellow); }
-        .confidence-70 { border-left-color: var(--red); }
-        
-        table { width: 100%; border-collapse: collapse; }
-        th { text-align: left; padding: 12px 8px; border-bottom: 1px solid #333; font-size: 11px; color: #888; }
-        td { padding: 8px; border-bottom: 1px solid #111; font-size: 12px; }
-        
-        .btn {
-            padding: 8px 16px;
-            background: #111;
-            border: 1px solid #333;
-            color: #fff;
-            cursor: pointer;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 12px;
-            transition: all 0.15s;
-        }
-        
-        .btn:hover {
-            border-color: var(--green);
-            background: #1a1a1a;
-        }
-        
-        .btn-primary {
-            background: var(--green);
-            color: #000;
-            border-color: var(--green);
-        }
-        
-        .btn-primary:hover {
-            background: #00cc33;
-        }
-        
-        input[type="range"] {
-            width: 100%;
-            height: 4px;
-            background: #333;
-            outline: none;
-            -webkit-appearance: none;
-        }
-        
-        input[type="range"]::-webkit-slider-thumb {
-            -webkit-appearance: none;
-            width: 16px;
-            height: 16px;
-            background: var(--green);
-            cursor: pointer;
-        }
-        
-        .stat-card {
-            background: #0a0a0a;
-            border: 1px solid #222;
-            padding: 16px;
-        }
-        
-        .log-entry {
-            font-size: 11px;
-            padding: 4px 8px;
-            border-left: 2px solid #333;
-            margin-bottom: 4px;
-        }
-        
-        .log-info { border-left-color: #0088ff; }
-        .log-success { border-left-color: var(--green); }
-        .log-warning { border-left-color: var(--yellow); }
-        .log-error { border-left-color: var(--red); }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EDGE • Live Scanner</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'JetBrains Mono',monospace;background:#000;color:#fff}
+:root{--g:#00ff41;--r:#ff0055;--y:#ffff00}
+.tab-active{border-bottom:2px solid var(--g);color:var(--g)}
+.srow{border-left:3px solid transparent;transition:.15s}
+.srow:hover{border-left-color:var(--g);background:#111}
+.c90{border-left-color:var(--g)}.c80{border-left-color:var(--y)}.c70{border-left-color:#ff9500}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;padding:12px 8px;border-bottom:1px solid #333;font-size:11px;color:#888}
+td{padding:8px;border-bottom:1px solid #111;font-size:12px}
+.btn{padding:8px 16px;background:#111;border:1px solid #333;color:#fff;cursor:pointer;font-family:inherit;font-size:12px;transition:.15s}
+.btn:hover{border-color:var(--g);background:#1a1a1a}
+.btnp{background:var(--g);color:#000;border-color:var(--g)}
+.btnp:hover{background:#00cc33}
+.btnr{border-color:var(--r);color:var(--r)}
+input[type=range]{width:100%;height:4px;background:#333;outline:none;-webkit-appearance:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;background:var(--g);cursor:pointer}
+.sc{background:#0a0a0a;border:1px solid #222;padding:16px}
+.le{font-size:11px;padding:4px 8px;border-left:2px solid #333;margin-bottom:4px}
+.li{border-left-color:#0088ff}.ls{border-left-color:var(--g)}.lw{border-left-color:var(--y)}.ler{border-left-color:var(--r)}
+.ws-dot{width:8px;height:8px;border-radius:50%;display:inline-block;background:#555;margin-right:6px}
+.ws-live{background:var(--g);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.empty-state{text-align:center;padding:60px 20px;color:#333}
+.empty-state .big{font-size:32px;margin-bottom:12px}
+</style>
 </head>
 <body>
-    <!-- Header -->
-    <div class="border-b border-gray-800 px-6 py-4 flex items-center justify-between">
+
+<!-- Header -->
+<div class="border-b border-gray-800 px-6 py-4 flex items-center justify-between">
+  <div>
+    <h1 class="text-2xl font-bold" style="color:var(--g)">EDGE</h1>
+    <p class="text-xs text-gray-500 mt-1">LIVE SCANNER — REAL DATA</p>
+  </div>
+  <div class="flex items-center gap-6">
+    <div><div class="text-xs text-gray-500">WIN RATE</div><div class="text-2xl font-bold" style="color:var(--g)" id="hWr">—</div></div>
+    <div><div class="text-xs text-gray-500">SIGNALS</div><div class="text-2xl font-bold text-white" id="hSig">0</div></div>
+    <div><div class="text-xs text-gray-500">BUY SIGNALS</div><div class="text-2xl font-bold" style="color:var(--g)" id="hBuy">0</div></div>
+    <div>
+      <div class="text-xs text-gray-600">CONNECTION</div>
+      <div class="text-sm flex items-center mt-1">
+        <span class="ws-dot" id="wsDot"></span>
+        <span id="wsStatus" style="color:#555">CONNECTING</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Tabs -->
+<div class="border-b border-gray-800 px-6 flex gap-8">
+  <button class="tab py-3 text-sm tab-active" onclick="switchTab('signals',this)">SIGNALS</button>
+  <button class="tab py-3 text-sm" onclick="switchTab('coins',this)">COINS ▸</button>
+  <button class="tab py-3 text-sm" onclick="switchTab('activity',this)">ACTIVITY</button>
+  <button class="tab py-3 text-sm" onclick="switchTab('filters',this)">FILTERS</button>
+  <button class="tab py-3 text-sm" onclick="switchTab('logs',this)">LOGS</button>
+  <button class="tab py-3 text-sm" onclick="switchTab('control',this)">CONTROL</button>
+</div>
+
+<div class="p-6">
+
+<!-- ═══════════════════════════ SIGNALS ═══════════════════════════ -->
+<div id="tab-signals" class="tab-content">
+  <div class="grid grid-cols-12 gap-6">
+    <div class="col-span-9">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-bold">LIVE SIGNALS</h2>
+        <div class="flex gap-2">
+          <button class="btn btnp" onclick="exportSignals('csv')">EXPORT CSV</button>
+          <button class="btn" onclick="exportSignals('json')">EXPORT JSON</button>
+        </div>
+      </div>
+      <div class="bg-black border border-gray-800 overflow-hidden">
+        <table><thead><tr>
+          <th>TIME</th><th>TOKEN</th><th>CONF</th><th>M5</th><th>H1</th><th>LIQ</th>
+          <th>BUYS/SELLS</th><th>VAMP</th><th>NICHE</th><th>DECISION</th><th></th>
+        </tr></thead>
+        <tbody id="sigBody"></tbody></table>
+      </div>
+      <div id="sigEmpty" class="empty-state">
+        <div class="big">◎</div>
+        <div class="text-sm">Waiting for real signals from DexScreener...</div>
+        <div class="text-xs mt-2 text-gray-600">Scanner checks every 60s — first signal may take a minute</div>
+      </div>
+    </div>
+    <div class="col-span-3">
+      <h2 class="text-lg font-bold mb-4">PERFORMANCE</h2>
+      <div class="space-y-4">
+        <div class="sc"><div class="text-xs text-gray-500 mb-1">TOTAL SIGNALS</div><div class="text-3xl font-bold" id="pTotal">0</div></div>
+        <div class="sc"><div class="text-xs text-gray-500 mb-1">BUY SIGNALS</div><div class="text-3xl font-bold" style="color:var(--g)" id="pBuy">0</div></div>
+        <div class="sc">
+          <div class="text-xs text-gray-500 mb-2">BREAKDOWN</div>
+          <div class="space-y-2 text-sm">
+            <div class="flex justify-between"><span class="text-gray-500">High conf (≥80%):</span><span style="color:var(--g)" id="pHigh">0</span></div>
+            <div class="flex justify-between"><span class="text-gray-500">Watchlist:</span><span style="color:var(--y)" id="pWatch">0</span></div>
+            <div class="flex justify-between"><span class="text-gray-500">Rejected:</span><span style="color:var(--r)" id="pReject">0</span></div>
+          </div>
+        </div>
+        <div class="sc"><div class="text-xs text-gray-500 mb-1">LAST SIGNAL</div><div class="text-sm" id="pLast">—</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ COINS ═══════════════════════════ -->
+<div id="tab-coins" class="tab-content hidden">
+  <div class="flex items-center justify-between mb-5">
+    <div class="flex items-center gap-4">
+      <div class="text-xs text-gray-500">WATCHING <span id="cCount" style="color:var(--y);font-weight:700">0</span></div>
+      <div class="text-xs text-gray-500">| NEAR BUY <span id="cNear" style="color:var(--g);font-weight:700">0</span></div>
+      <div class="text-xs text-gray-500">| BUY ZONE <span id="cBuy2" style="color:var(--g);font-weight:700">0</span></div>
+    </div>
+    <div class="flex items-center gap-3">
+      <select id="coinSort" onchange="renderCoins()" style="background:#111;border:1px solid #333;color:#fff;padding:6px 10px;font-family:inherit;font-size:12px">
+        <option value="conf">SORT: CONFIDENCE</option>
+        <option value="spike">SORT: M5 SPIKE</option>
+        <option value="liq">SORT: LIQUIDITY</option>
+        <option value="time">SORT: NEWEST</option>
+      </select>
+      <button class="btn" onclick="clearStale()">CLEAR STALE (>1h)</button>
+      <button class="btn btnp" onclick="exportWL()">EXPORT</button>
+    </div>
+  </div>
+  <div class="flex items-center gap-3 mb-5">
+    <div class="text-xs text-gray-600">MIN DISPLAY:</div>
+    <input type="range" min="30" max="90" value="45" step="5" id="coinThr" style="width:160px"
+      oninput="document.getElementById('coinThrVal').textContent=this.value+'%';renderCoins()">
+    <span id="coinThrVal" class="text-xs" style="color:var(--y)">45%</span>
+    <div class="flex-1 h-px bg-gray-800"></div>
+    <div class="text-xs text-gray-600">BUY ZONE ≥ <span style="color:var(--g)">70%</span></div>
+  </div>
+  <div id="coinsGrid" class="grid gap-4" style="grid-template-columns:repeat(auto-fill,minmax(310px,1fr))"></div>
+  <div id="coinsEmpty" class="empty-state">
+    <div class="big">◎</div>
+    <div class="text-sm">No real coins in watch range yet</div>
+    <div class="text-xs mt-2 text-gray-600">Tokens appear here as signals come in from DexScreener</div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ ACTIVITY ═══════════════════════════ -->
+<div id="tab-activity" class="tab-content hidden">
+  <h2 class="text-lg font-bold mb-4">ON-CHAIN ACTIVITY ALERTS</h2>
+  <div class="grid grid-cols-2 gap-6">
+    <div>
+      <h3 class="text-sm font-bold mb-3 text-gray-400">ACCUMULATION ALERTS</h3>
+      <div class="bg-black border border-gray-800">
+        <table><thead><tr><th>TOKEN</th><th>TYPE</th><th>BUY%</th><th>M5</th><th>LINK</th></tr></thead>
+        <tbody id="actBody"></tbody></table>
+      </div>
+      <div id="actEmpty" class="empty-state" style="padding:30px">
+        <div class="text-sm">Waiting for on-chain activity data...</div>
+      </div>
+    </div>
+    <div>
+      <h3 class="text-sm font-bold mb-3 text-gray-400">RECENT SPIKES DETECTED</h3>
+      <div id="spikeList" class="space-y-2 max-h-96 overflow-auto"></div>
+      <div id="spikeEmpty" class="empty-state" style="padding:30px">
+        <div class="text-sm">Waiting for spike detections...</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ FILTERS ═══════════════════════════ -->
+<div id="tab-filters" class="tab-content hidden">
+  <h2 class="text-lg font-bold mb-4">DISPLAY FILTERS</h2>
+  <div class="grid grid-cols-2 gap-8">
+    <div class="space-y-6">
+      <div>
+        <label class="text-sm text-gray-400 block mb-2">MIN CONFIDENCE: <span id="fConfV" style="color:var(--g)">55%</span></label>
+        <input type="range" min="30" max="100" value="55" id="fConf" oninput="document.getElementById('fConfV').textContent=this.value+'%';state.filters.minConf=+this.value;renderSignals()">
+      </div>
+      <div>
+        <label class="text-sm text-gray-400 block mb-2">MIN LIQUIDITY: $<span id="fLiqV" style="color:var(--g)">20K</span></label>
+        <input type="range" min="10000" max="500000" value="20000" step="10000" id="fLiq"
+          oninput="document.getElementById('fLiqV').textContent=Math.round(this.value/1000)+'K';state.filters.minLiq=+this.value;renderSignals()">
+      </div>
+      <div>
+        <label class="text-sm text-gray-400 block mb-2">MIN M5 SPIKE: <span id="fM5V" style="color:var(--g)">5%</span></label>
+        <input type="range" min="0" max="100" value="5" step="5" id="fM5"
+          oninput="document.getElementById('fM5V').textContent=this.value+'%';state.filters.minSpike=+this.value;renderSignals()">
+      </div>
+    </div>
+    <div class="space-y-4">
+      <div class="sc"><label class="flex items-center gap-3 cursor-pointer"><input type="checkbox" id="fBuyOnly" class="w-4 h-4" onchange="state.filters.buyOnly=this.checked;renderSignals()"><span class="text-sm">SHOW BUY SIGNALS ONLY</span></label></div>
+      <div class="sc"><label class="flex items-center gap-3 cursor-pointer"><input type="checkbox" id="fVamp" checked class="w-4 h-4" onchange="state.filters.requireVamp=this.checked;renderSignals()"><span class="text-sm">REQUIRE VAMP SCORE > 0</span></label></div>
+      <button class="btn btnp w-full" onclick="resetFilters()">RESET DEFAULTS</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ LOGS ═══════════════════════════ -->
+<div id="tab-logs" class="tab-content hidden">
+  <div class="grid grid-cols-12 gap-6">
+    <div class="col-span-9">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-bold">SYSTEM LOGS</h2>
+        <div class="flex gap-2">
+          <button class="btn" onclick="setLogFilter('all')">ALL</button>
+          <button class="btn" onclick="setLogFilter('signal')">SIGNALS</button>
+          <button class="btn" onclick="setLogFilter('error')">ERRORS</button>
+          <button class="btn btnp" onclick="dlLogs()">DOWNLOAD</button>
+          <button class="btn" onclick="state.logs=[];renderLogs()">CLEAR</button>
+        </div>
+      </div>
+      <div id="logViewer" class="bg-black border border-gray-800 p-4 overflow-auto font-mono text-xs" style="height:600px"></div>
+    </div>
+    <div class="col-span-3">
+      <h2 class="text-lg font-bold mb-4">LOG STATS</h2>
+      <div class="space-y-4">
+        <div class="sc"><div class="text-xs text-gray-500 mb-1">TOTAL</div><div class="text-2xl font-bold" id="lTotal">0</div></div>
+        <div class="sc">
+          <div class="text-xs text-gray-500 mb-2">BY TYPE</div>
+          <div class="space-y-2 text-sm">
+            <div class="flex justify-between"><span class="text-gray-500">Info:</span><span id="lInfo">0</span></div>
+            <div class="flex justify-between"><span class="text-gray-500">Success:</span><span style="color:var(--g)" id="lSucc">0</span></div>
+            <div class="flex justify-between"><span class="text-gray-500">Warning:</span><span style="color:var(--y)" id="lWarn">0</span></div>
+            <div class="flex justify-between"><span class="text-gray-500">Error:</span><span style="color:var(--r)" id="lErr">0</span></div>
+          </div>
+        </div>
+        <div class="sc"><div class="text-xs text-gray-500 mb-1">UPTIME</div><div class="text-sm" id="lUp">—</div></div>
+        <button class="btn btnp w-full" onclick="dlAll()">DOWNLOAD ALL DATA</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ CONTROL ═══════════════════════════ -->
+<div id="tab-control" class="tab-content hidden">
+  <div class="flex items-center justify-between mb-6">
+    <div class="flex items-center gap-4">
+      <div id="statusBadge" class="px-4 py-2 text-sm font-bold border" style="border-color:var(--g);color:var(--g)">● RUNNING</div>
+      <div id="cbBadge" class="px-4 py-2 text-sm font-bold border hidden" style="border-color:var(--r);color:var(--r)">⛔ CIRCUIT BREAKER</div>
+    </div>
+    <div class="flex gap-3">
+      <button class="btn" id="pauseBtn" onclick="sendCtrl('pause')" style="min-width:120px">⏸ PAUSE</button>
+      <button class="btn" id="resumeBtn" onclick="sendCtrl('resume')" style="min-width:120px;display:none">▶ RESUME</button>
+      <button class="btn btnr" onclick="if(confirm('Close ALL positions now?'))sendCtrl('close_all')" style="min-width:140px">🔴 CLOSE ALL</button>
+    </div>
+  </div>
+  <div class="grid grid-cols-12 gap-6">
+    <div class="col-span-7">
+      <h2 class="text-sm font-bold text-gray-400 mb-4">LIVE CONFIG</h2>
+      <div class="space-y-5 bg-black border border-gray-800 p-5">
         <div>
-            <h1 class="text-2xl font-bold" style="color: var(--green);">EDGE</h1>
-            <p class="text-xs text-gray-500 mt-1">80-90% WIN RATE PROTOCOL</p>
+          <div class="flex justify-between text-xs mb-2"><span class="text-gray-400">MIN CONFIDENCE</span><span id="cConfV" style="color:var(--g)">70%</span></div>
+          <input type="range" min="50" max="99" value="70" step="1" id="cConf" oninput="document.getElementById('cConfV').textContent=this.value+'%'">
         </div>
-        <div class="flex items-center gap-6">
-            <div>
-                <div class="text-sm text-gray-500">WIN RATE</div>
-                <div class="text-2xl font-bold" style="color: var(--green);" id="winRate">--</div>
-            </div>
-            <div>
-                <div class="text-sm text-gray-500">SIGNALS TODAY</div>
-                <div class="text-2xl font-bold text-white" id="signalsToday">--</div>
-            </div>
-            <div>
-                <div class="text-sm text-gray-500">HOT NICHE</div>
-                <div class="text-lg font-bold" style="color: var(--yellow);" id="hotNiche">--</div>
-            </div>
-            <div>
-                <div class="text-xs text-gray-600">STATUS</div>
-                <div class="text-sm" style="color: var(--green);">ONLINE</div>
-            </div>
+        <div>
+          <div class="flex justify-between text-xs mb-2"><span class="text-gray-400">POSITION SIZE</span><span id="cPosV" style="color:var(--g)">5%</span></div>
+          <input type="range" min="1" max="20" value="5" step="1" id="cPos" oninput="document.getElementById('cPosV').textContent=this.value+'%'">
         </div>
+        <div>
+          <div class="flex justify-between text-xs mb-2"><span class="text-gray-400">STOP LOSS</span><span id="cSlV" style="color:var(--r)">15%</span></div>
+          <input type="range" min="5" max="50" value="15" step="1" id="cSl" oninput="document.getElementById('cSlV').textContent=this.value+'%'">
+        </div>
+        <div>
+          <div class="flex justify-between text-xs mb-2"><span class="text-gray-400">TAKE PROFIT</span><span id="cTpV" style="color:var(--g)">30%</span></div>
+          <input type="range" min="10" max="100" value="30" step="5" id="cTp" oninput="document.getElementById('cTpV').textContent=this.value+'%'">
+        </div>
+        <div>
+          <div class="flex justify-between text-xs mb-2"><span class="text-gray-400">MAX OPEN TRADES</span><span id="cMaxV" style="color:var(--y)">3</span></div>
+          <input type="range" min="1" max="10" value="3" step="1" id="cMax" oninput="document.getElementById('cMaxV').textContent=this.value">
+        </div>
+        <div>
+          <div class="flex justify-between text-xs mb-2"><span class="text-gray-400">CIRCUIT BREAKER DRAWDOWN</span><span id="cCbV" style="color:var(--r)">20%</span></div>
+          <input type="range" min="5" max="50" value="20" step="5" id="cCb" oninput="document.getElementById('cCbV').textContent=this.value+'%'">
+        </div>
+        <button class="btn btnp w-full" onclick="applyConfig()">APPLY CHANGES</button>
+      </div>
     </div>
-
-    <!-- Tabs -->
-    <div class="border-b border-gray-800 px-6 flex gap-8">
-        <button class="tab py-3 text-sm tab-active" onclick="switchTab('signals')">SIGNALS</button>
-        <button class="tab py-3 text-sm" onclick="switchTab('twitter')">TWITTER</button>
-        <button class="tab py-3 text-sm" onclick="switchTab('coins')">COINS ▸</button>
-        <button class="tab py-3 text-sm" onclick="switchTab('filters')">FILTERS</button>
-        <button class="tab py-3 text-sm" onclick="switchTab('logs')">LOGS</button>
-        <button class="tab py-3 text-sm" onclick="switchTab('control')">CONTROL</button>
+    <div class="col-span-5">
+      <h2 class="text-sm font-bold text-gray-400 mb-4">SESSION STATS</h2>
+      <div class="space-y-3">
+        <div class="sc"><div class="text-xs text-gray-500 mb-1">SESSION PNL</div><div class="text-2xl font-bold" id="ctPnl">$0.00</div></div>
+        <div class="sc">
+          <div class="text-xs text-gray-500 mb-1">DRAWDOWN</div>
+          <div class="text-2xl font-bold" id="ctDd">0.00%</div>
+          <div class="mt-2 h-2 bg-gray-800 rounded-full overflow-hidden">
+            <div id="ddBar" class="h-full transition-all" style="width:0%;background:var(--g)"></div>
+          </div>
+        </div>
+        <div class="sc">
+          <div class="text-xs text-gray-500 mb-2">POSITIONS / WIN RATE</div>
+          <div class="flex justify-between text-sm"><span class="text-gray-500">Open:</span><span id="ctOpen">0</span></div>
+          <div class="flex justify-between text-sm mt-1"><span class="text-gray-500">Total:</span><span id="ctTot">0</span></div>
+          <div class="flex justify-between text-sm mt-1"><span class="text-gray-500">Win rate:</span><span style="color:var(--g)" id="ctWr">—</span></div>
+        </div>
+        <div class="sc"><div class="text-xs text-gray-500 mb-1">UPTIME</div><div class="text-lg font-bold" id="ctUp">0h 0m</div></div>
+      </div>
     </div>
+  </div>
+</div>
 
-    <!-- Tab Content -->
-    <div class="p-6">
-        <!-- SIGNALS TAB -->
-        <div id="tab-signals" class="tab-content">
-            <div class="grid grid-cols-12 gap-6">
-                <!-- Main Signals Table -->
-                <div class="col-span-9">
-                    <div class="flex items-center justify-between mb-4">
-                        <h2 class="text-lg font-bold">HIGH CONFIDENCE SIGNALS (80%+)</h2>
-                        <div class="flex gap-2">
-                            <button class="btn btn-primary" onclick="exportSignals('csv')">EXPORT CSV</button>
-                            <button class="btn" onclick="exportSignals('json')">EXPORT JSON</button>
-                        </div>
-                    </div>
-                    
-                    <div class="bg-black border border-gray-800 overflow-hidden">
-                        <table id="signalsTable">
-                            <thead>
-                                <tr>
-                                    <th>TIME</th>
-                                    <th>TOKEN</th>
-                                    <th>CONF%</th>
-                                    <th>SPIKE%</th>
-                                    <th>LIQ</th>
-                                    <th>TWITTER</th>
-                                    <th>VAMP</th>
-                                    <th>DECISION</th>
-                                    <th></th>
-                                </tr>
-                            </thead>
-                            <tbody id="signalsBody">
-                                <!-- Signals inserted here -->
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+</div><!-- /p-6 -->
 
-                <!-- Stats Sidebar -->
-                <div class="col-span-3">
-                    <h2 class="text-lg font-bold mb-4">PERFORMANCE</h2>
-                    
-                    <div class="space-y-4">
-                        <div class="stat-card">
-                            <div class="text-xs text-gray-500 mb-1">TOTAL SIGNALS</div>
-                            <div class="text-3xl font-bold" id="totalSignals">0</div>
-                        </div>
-                        
-                        <div class="stat-card">
-                            <div class="text-xs text-gray-500 mb-1">BUY SIGNALS</div>
-                            <div class="text-3xl font-bold" style="color: var(--green);" id="buySignals">0</div>
-                        </div>
-                        
-                        <div class="stat-card">
-                            <div class="text-xs text-gray-500 mb-2">BREAKDOWN</div>
-                            <div class="space-y-2 text-sm">
-                                <div class="flex justify-between">
-                                    <span class="text-gray-500">Wins:</span>
-                                    <span style="color: var(--green);" id="wins">0</span>
-                                </div>
-                                <div class="flex justify-between">
-                                    <span class="text-gray-500">Losses:</span>
-                                    <span style="color: var(--red);" id="losses">0</span>
-                                </div>
-                                <div class="flex justify-between">
-                                    <span class="text-gray-500">Pending:</span>
-                                    <span style="color: var(--yellow);" id="pending">0</span>
-                                </div>
-                            </div>
-                        </div>
-                        
-                        <div class="stat-card">
-                            <div class="text-xs text-gray-500 mb-1">BEST TRADE</div>
-                            <div class="text-2xl font-bold" style="color: var(--green);" id="bestTrade">--</div>
-                        </div>
-                        
-                        <div class="stat-card">
-                            <div class="text-xs text-gray-500 mb-1">WORST TRADE</div>
-                            <div class="text-2xl font-bold" style="color: var(--red);" id="worstTrade">--</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
+<script>
+// ═══════════════════════════════════════════════════════════════
+// STATE — no fake data ever populated here
+// ═══════════════════════════════════════════════════════════════
+const state = {
+  signals:  [],     // real signals only
+  watchlist:{},     // address -> signal
+  spikes:   [],     // spike alerts
+  activity: [],     // on-chain activity alerts
+  logs:     [],
+  logFilter:"all",
+  filters:{minConf:55,minLiq:20000,minSpike:5,buyOnly:false,requireVamp:false},
+  stats:{total:0,buy:0,high:0,watch:0,reject:0},
+  sessionStart: Date.now(),
+};
 
+// ═══════════════════════════════════════════════════════════════
+// TAB SWITCHING
+// ═══════════════════════════════════════════════════════════════
+function switchTab(name, el) {
+  document.querySelectorAll('.tab-content').forEach(d=>d.classList.add('hidden'));
+  document.querySelectorAll('.tab').forEach(b=>b.classList.remove('tab-active'));
+  document.getElementById('tab-'+name).classList.remove('hidden');
+  if(el) el.classList.add('tab-active');
+}
 
-        <!-- COINS TAB -->
-        <div id="tab-coins" class="tab-content hidden">
+// ═══════════════════════════════════════════════════════════════
+// LOGGING
+// ═══════════════════════════════════════════════════════════════
+function addLog(type, cat, msg) {
+  state.logs.push({ts:new Date().toISOString(),type,cat,msg});
+  if(!document.getElementById('tab-logs').classList.contains('hidden')) renderLogs();
+  updateLogStats();
+}
+function renderLogs() {
+  const v = document.getElementById('logViewer');
+  const f = state.logFilter;
+  const rows = state.logs.filter(l=>f==='all'||(f==='signal'&&l.cat==='signal')||(f==='error'&&l.type==='error'))
+    .slice(-300).reverse();
+  v.innerHTML = rows.map(l=>{
+    const t = new Date(l.ts).toLocaleTimeString();
+    return `<div class="le l${l.type[0]}"><span style="color:#555">[${t}]</span> <span style="color:#666">[${l.cat.toUpperCase()}]</span> ${l.msg}</div>`;
+  }).join('');
+}
+function setLogFilter(f){state.logFilter=f;renderLogs();}
+function updateLogStats(){
+  const s=state.logs;
+  document.getElementById('lTotal').textContent=s.length;
+  document.getElementById('lInfo').textContent=s.filter(l=>l.type==='info').length;
+  document.getElementById('lSucc').textContent=s.filter(l=>l.type==='success').length;
+  document.getElementById('lWarn').textContent=s.filter(l=>l.type==='warning').length;
+  document.getElementById('lErr').textContent=s.filter(l=>l.type==='error').length;
+  const sec=Math.floor((Date.now()-state.sessionStart)/1000);
+  document.getElementById('lUp').textContent=Math.floor(sec/3600)+'h '+Math.floor(sec%3600/60)+'m';
+}
 
-            <!-- Top bar -->
-            <div class="flex items-center justify-between mb-5">
-                <div class="flex items-center gap-4">
-                    <div class="text-xs text-gray-500">WATCHING <span id="coinsCount" style="color:var(--yellow);font-weight:700">0</span> COINS</div>
-                    <div class="text-xs text-gray-500">|</div>
-                    <div class="text-xs text-gray-500">NEAR BUY <span id="coinsNearBuy" style="color:var(--green);font-weight:700">0</span></div>
-                    <div class="text-xs text-gray-500">|</div>
-                    <div class="text-xs text-gray-500">UPGRADED <span id="coinsUpgraded" style="color:var(--green);font-weight:700">0</span> TODAY</div>
-                </div>
-                <div class="flex items-center gap-3">
-                    <select id="coinSort" onchange="renderCoins()" style="background:#111;border:1px solid #333;color:#fff;padding:6px 10px;font-family:inherit;font-size:12px;cursor:pointer">
-                        <option value="conf">SORT: CONFIDENCE</option>
-                        <option value="spike">SORT: SPIKE %</option>
-                        <option value="liq">SORT: LIQUIDITY</option>
-                        <option value="time">SORT: NEWEST</option>
-                        <option value="score">SORT: MOMENTUM</option>
-                    </select>
-                    <button class="btn" onclick="clearExpiredCoins()">CLEAR STALE</button>
-                    <button class="btn btn-primary" onclick="exportWatchlist()">EXPORT</button>
-                </div>
-            </div>
+// ═══════════════════════════════════════════════════════════════
+// SIGNALS TABLE
+// ═══════════════════════════════════════════════════════════════
+function renderSignals(){
+  const f=state.filters;
+  const rows=state.signals.filter(s=>{
+    if(s.confidence<f.minConf) return false;
+    if(s.liquidity<f.minLiq)  return false;
+    if(s.spike<f.minSpike)    return false;
+    if(f.buyOnly && s.decision!=='BUY') return false;
+    return true;
+  });
+  const tb=document.getElementById('sigBody');
+  document.getElementById('sigEmpty').style.display=rows.length?'none':'';
+  tb.innerHTML=rows.map(s=>{
+    const cc=s.confidence>=85?'c90':s.confidence>=70?'c80':'c70';
+    const dc=s.decision==='BUY'?'var(--g)':s.decision==='WATCHLIST'?'var(--y)':'#888';
+    const link=s.pair_url?`<a href="${s.pair_url}" target="_blank" class="btn" style="font-size:10px;padding:4px 8px">DEX ↗</a>`:'—';
+    return `<tr class="srow ${cc}">
+      <td class="text-gray-500">${new Date(s.timestamp).toLocaleTimeString()}</td>
+      <td class="font-bold">${s.symbol}</td>
+      <td class="font-bold" style="color:${s.confidence>=85?'var(--g)':s.confidence>=70?'var(--y)':'#ff9500'}">${s.confidence.toFixed(0)}%</td>
+      <td style="color:${s.spike>=0?'var(--g)':'var(--r)'">${s.spike>=0?'+':''}${s.spike.toFixed(1)}%</td>
+      <td style="color:${s.h1>=0?'var(--g)':'var(--r)'">${s.h1>=0?'+':''}${s.h1.toFixed(1)}%</td>
+      <td>$${s.liquidity>=1e6?(s.liquidity/1e6).toFixed(1)+'M':s.liquidity>=1000?(s.liquidity/1000).toFixed(0)+'K':s.liquidity.toFixed(0)}</td>
+      <td>${s.buys_h1}<span style="color:#555">/</span><span style="color:var(--r)">${s.sells_h1}</span></td>
+      <td>${s.scores.vamp>0?'<span style="color:var(--g)">✓</span>':'<span style="color:var(--r)">✗</span>'}</td>
+      <td style="color:var(--y);font-size:10px">${s.niche||'—'}</td>
+      <td class="font-bold" style="color:${dc}">${s.decision}</td>
+      <td>${link}</td>
+    </tr>`;
+  }).join('');
+  updateHeaderStats();
+}
 
-            <!-- Threshold line -->
-            <div class="flex items-center gap-3 mb-5 px-1">
-                <div class="text-xs text-gray-600">MIN DISPLAY:</div>
-                <input type="range" min="40" max="90" value="55" step="5" id="coinThreshold"
-                    style="width:160px"
-                    oninput="document.getElementById('coinThresholdVal').textContent=this.value+'%'; renderCoins()">
-                <span id="coinThresholdVal" class="text-xs" style="color:var(--yellow)">55%</span>
-                <div class="flex-1 h-px bg-gray-800"></div>
-                <div class="text-xs text-gray-600">BUY ZONE ≥ <span style="color:var(--green)">80%</span></div>
-            </div>
+function updateHeaderStats(){
+  const s=state.stats;
+  document.getElementById('hSig').textContent=s.total;
+  document.getElementById('hBuy').textContent=s.buy;
+  document.getElementById('hWr').textContent=s.total>0?(s.buy/s.total*100).toFixed(0)+'%':'—';
+  document.getElementById('pTotal').textContent=s.total;
+  document.getElementById('pBuy').textContent=s.buy;
+  document.getElementById('pHigh').textContent=s.high;
+  document.getElementById('pWatch').textContent=s.watch;
+  document.getElementById('pReject').textContent=s.reject;
+  if(state.signals.length>0){
+    document.getElementById('pLast').textContent=state.signals[0].symbol+' '+new Date(state.signals[0].timestamp).toLocaleTimeString();
+  }
+}
 
-            <!-- Coin grid -->
-            <div id="coinsGrid" class="grid gap-4" style="grid-template-columns: repeat(auto-fill, minmax(320px,1fr))">
-                <!-- populated by renderCoins() -->
-            </div>
-
-            <!-- Empty state -->
-            <div id="coinsEmpty" class="text-center py-20 text-gray-600" style="display:none">
-                <div style="font-size:32px;margin-bottom:12px">◎</div>
-                <div class="text-sm">No coins in watch range yet</div>
-                <div class="text-xs mt-2">Tokens with confidence ≥ threshold will appear here</div>
-            </div>
-        </div>
-
-        <!-- TWITTER TAB -->
-        <div id="tab-twitter" class="tab-content hidden">
-            <h2 class="text-lg font-bold mb-4">TWITTER INTELLIGENCE</h2>
-            
-            <div class="grid grid-cols-2 gap-6">
-                <div>
-                    <h3 class="text-sm font-bold mb-3 text-gray-400">TRENDING HASHTAGS</h3>
-                    <div class="bg-black border border-gray-800">
-                        <table>
-                            <thead>
-                                <tr>
-                                    <th>HASHTAG</th>
-                                    <th>MENTIONS</th>
-                                    <th>SENTIMENT</th>
-                                </tr>
-                            </thead>
-                            <tbody id="twitterTable">
-                                <!-- Twitter trends inserted here -->
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-                
-                <div>
-                    <h3 class="text-sm font-bold mb-3 text-gray-400">NICHE ANALYSIS</h3>
-                    <div class="space-y-3" id="nicheAnalysis">
-                        <!-- Niche analysis inserted here -->
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- FILTERS TAB -->
-        <div id="tab-filters" class="tab-content hidden">
-            <h2 class="text-lg font-bold mb-4">FILTER SETTINGS</h2>
-            
-            <div class="grid grid-cols-2 gap-8">
-                <div class="space-y-6">
-                    <div>
-                        <label class="text-sm text-gray-400 block mb-2">
-                            MIN CONFIDENCE: <span id="minConfVal" style="color: var(--green);">80%</span>
-                        </label>
-                        <input type="range" min="50" max="100" value="80" id="minConf" class="w-full">
-                        <div class="flex justify-between text-xs text-gray-600 mt-1">
-                            <span>50%</span>
-                            <span>100%</span>
-                        </div>
-                    </div>
-                    
-                    <div>
-                        <label class="text-sm text-gray-400 block mb-2">
-                            MIN LIQUIDITY: $<span id="minLiqVal" style="color: var(--green);">100K</span>
-                        </label>
-                        <input type="range" min="50000" max="500000" value="100000" step="50000" id="minLiq" class="w-full">
-                        <div class="flex justify-between text-xs text-gray-600 mt-1">
-                            <span>$50K</span>
-                            <span>$500K</span>
-                        </div>
-                    </div>
-                    
-                    <div>
-                        <label class="text-sm text-gray-400 block mb-2">
-                            MIN SPIKE: <span id="minSpikeVal" style="color: var(--green);">150%</span>
-                        </label>
-                        <input type="range" min="100" max="300" value="150" step="50" id="minSpike" class="w-full">
-                        <div class="flex justify-between text-xs text-gray-600 mt-1">
-                            <span>100%</span>
-                            <span>300%</span>
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="space-y-4">
-                    <div class="stat-card">
-                        <label class="flex items-center gap-3 cursor-pointer">
-                            <input type="checkbox" id="requireTwitter" checked class="w-4 h-4">
-                            <span class="text-sm">REQUIRE TWITTER BUZZ (100+ mentions)</span>
-                        </label>
-                    </div>
-                    
-                    <div class="stat-card">
-                        <label class="flex items-center gap-3 cursor-pointer">
-                            <input type="checkbox" id="requireVAMP" checked class="w-4 h-4">
-                            <span class="text-sm">REQUIRE VAMP PASS</span>
-                        </label>
-                    </div>
-                    
-                    <div class="stat-card">
-                        <label class="flex items-center gap-3 cursor-pointer">
-                            <input type="checkbox" id="requireNiche" class="w-4 h-4">
-                            <span class="text-sm">REQUIRE HOT NICHE MATCH</span>
-                        </label>
-                    </div>
-                    
-                    <button class="btn btn-primary w-full" onclick="applyFilters()">APPLY FILTERS</button>
-                    <button class="btn w-full" onclick="resetFilters()">RESET TO DEFAULTS</button>
-                </div>
-            </div>
-        </div>
-
-        <!-- LOGS TAB -->
-        <div id="tab-logs" class="tab-content hidden">
-            <div class="grid grid-cols-12 gap-6">
-                <!-- Log Viewer -->
-                <div class="col-span-9">
-                    <div class="flex items-center justify-between mb-4">
-                        <h2 class="text-lg font-bold">SYSTEM LOGS</h2>
-                        <div class="flex gap-2">
-                            <button class="btn" onclick="filterLogs('all')">ALL</button>
-                            <button class="btn" onclick="filterLogs('signals')">SIGNALS</button>
-                            <button class="btn" onclick="filterLogs('evaluations')">EVALUATIONS</button>
-                            <button class="btn" onclick="filterLogs('errors')">ERRORS</button>
-                            <button class="btn btn-primary" onclick="downloadLogs()">DOWNLOAD LOGS</button>
-                            <button class="btn" onclick="clearLogs()">CLEAR</button>
-                        </div>
-                    </div>
-                    
-                    <div class="bg-black border border-gray-800 p-4 h-[600px] overflow-auto font-mono text-xs" id="logViewer">
-                        <!-- Logs inserted here -->
-                    </div>
-                </div>
-
-                <!-- Log Stats -->
-                <div class="col-span-3">
-                    <h2 class="text-lg font-bold mb-4">LOG STATS</h2>
-                    
-                    <div class="space-y-4">
-                        <div class="stat-card">
-                            <div class="text-xs text-gray-500 mb-1">TOTAL LOGS</div>
-                            <div class="text-2xl font-bold" id="totalLogs">0</div>
-                        </div>
-                        
-                        <div class="stat-card">
-                            <div class="text-xs text-gray-500 mb-2">BY TYPE</div>
-                            <div class="space-y-2 text-sm">
-                                <div class="flex justify-between">
-                                    <span class="text-gray-500">Info:</span>
-                                    <span id="logInfo">0</span>
-                                </div>
-                                <div class="flex justify-between">
-                                    <span class="text-gray-500">Success:</span>
-                                    <span style="color: var(--green);" id="logSuccess">0</span>
-                                </div>
-                                <div class="flex justify-between">
-                                    <span class="text-gray-500">Warning:</span>
-                                    <span style="color: var(--yellow);" id="logWarning">0</span>
-                                </div>
-                                <div class="flex justify-between">
-                                    <span class="text-gray-500">Error:</span>
-                                    <span style="color: var(--red);" id="logError">0</span>
-                                </div>
-                            </div>
-                        </div>
-                        
-                        <div class="stat-card">
-                            <div class="text-xs text-gray-500 mb-1">SESSION START</div>
-                            <div class="text-sm" id="sessionStart">--</div>
-                        </div>
-                        
-                        <div class="stat-card">
-                            <div class="text-xs text-gray-500 mb-1">UPTIME</div>
-                            <div class="text-sm" id="uptime">--</div>
-                        </div>
-                        
-                        <button class="btn btn-primary w-full" onclick="downloadFullData()">
-                            DOWNLOAD FULL DATA
-                        </button>
-                        <div class="text-xs text-gray-500 text-center mt-2">
-                            Includes all signals, evaluations,<br>logs, and performance metrics
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
+// ═══════════════════════════════════════════════════════════════
+// COINS WATCHLIST
+// ═══════════════════════════════════════════════════════════════
+function upsertCoin(s){
+  const addr=s.address||('nk_'+s.symbol);
+  const ex=state.watchlist[addr]||{};
+  state.watchlist[addr]={
+    ...s,
+    firstSeen: ex.firstSeen||Date.now(),
+    lastSeen:  Date.now(),
+    peakConf:  Math.max(ex.peakConf||0,s.confidence),
+    upgraded:  ex.upgraded||(s.decision==='BUY'&&ex.decision==='WATCHLIST'),
+  };
+}
+function renderCoins(){
+  const thr=parseInt(document.getElementById('coinThr').value);
+  const sort=document.getElementById('coinSort').value;
+  let coins=Object.values(state.watchlist).filter(c=>c.confidence>=thr);
+  if(sort==='spike')  coins.sort((a,b)=>b.spike-a.spike);
+  else if(sort==='liq')coins.sort((a,b)=>b.liquidity-a.liquidity);
+  else if(sort==='time')coins.sort((a,b)=>b.lastSeen-a.lastSeen);
+  else coins.sort((a,b)=>b.confidence-a.confidence);
+  const nb=Object.values(state.watchlist).filter(c=>c.confidence>=60&&c.decision!=='BUY').length;
+  const nz=Object.values(state.watchlist).filter(c=>c.decision==='BUY').length;
+  document.getElementById('cCount').textContent=Object.keys(state.watchlist).length;
+  document.getElementById('cNear').textContent=nb;
+  document.getElementById('cBuy2').textContent=nz;
+  const grid=document.getElementById('coinsGrid');
+  const empty=document.getElementById('coinsEmpty');
+  if(!coins.length){grid.innerHTML='';empty.style.display='';return;}
+  empty.style.display='none';
+  grid.innerHTML=coins.map(coinCard).join('');
+}
+function coinCard(c){
+  const buy=c.decision==='BUY',near=c.confidence>=60&&!buy;
+  const bc=buy?'var(--g)':near?'var(--y)':'#1e1e1e';
+  const cc=buy?'var(--g)':near?'var(--y)':'#666';
+  const ago=Math.floor((Date.now()-c.lastSeen)/60000);
+  const agoS=ago<1?'just now':ago<60?ago+'m ago':Math.floor(ago/60)+'h ago';
+  const pct=c.confidence;
+  function bar(v,max,col){return `<div style="flex:1;height:3px;background:#1a1a1a"><div style="width:${Math.min(100,v/max*100).toFixed(0)}%;height:100%;background:${col}"></div></div>`;}
+  return `<div style="background:#080808;border:1px solid ${bc};padding:16px;position:relative">
+    ${buy?'<div style="position:absolute;top:0;right:0;background:var(--g);color:#000;font-size:10px;font-weight:700;padding:2px 8px">BUY</div>':''}
+    ${near?'<div style="position:absolute;top:0;right:0;background:var(--y);color:#000;font-size:10px;font-weight:700;padding:2px 8px">NEAR</div>':''}
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;${buy||near?'margin-top:8px':''}">
+      <div><div style="font-size:18px;font-weight:700">${c.symbol}</div><div style="font-size:10px;color:#333">${c.niche||'—'}</div></div>
+      <div style="text-align:right"><div style="font-size:22px;font-weight:700;color:${cc}">${pct.toFixed(0)}%</div><div style="font-size:10px;color:#555">${agoS}</div></div>
     </div>
-
-
-        <!-- CONTROL TAB -->
-        <div id="tab-control" class="tab-content hidden">
-            <!-- Status bar -->
-            <div class="flex items-center justify-between mb-6">
-                <div class="flex items-center gap-4">
-                    <div id="botStatusBadge" class="px-4 py-2 text-sm font-bold border" style="border-color:var(--green);color:var(--green);">● RUNNING</div>
-                    <div id="circuitBadge" class="px-4 py-2 text-sm font-bold border hidden" style="border-color:var(--red);color:var(--red);">⛔ CIRCUIT BREAKER</div>
-                </div>
-                <div class="flex gap-3">
-                    <button class="btn" id="pauseBtn" onclick="sendCtrl('pause')" style="min-width:120px">⏸ PAUSE</button>
-                    <button class="btn" id="resumeBtn" onclick="sendCtrl('resume')" style="min-width:120px;display:none">▶ RESUME</button>
-                    <button class="btn" id="closeAllBtn" onclick="confirmCloseAll()" style="border-color:var(--red);color:var(--red);min-width:140px">🔴 CLOSE ALL</button>
-                </div>
-            </div>
-
-            <div class="grid grid-cols-12 gap-6">
-                <!-- Left: live config -->
-                <div class="col-span-7">
-                    <h2 class="text-sm font-bold text-gray-400 mb-4">LIVE CONFIG — changes apply next scan cycle</h2>
-                    <div class="space-y-5 bg-black border border-gray-800 p-5">
-
-                        <div>
-                            <div class="flex justify-between text-xs mb-2">
-                                <span class="text-gray-400">MIN CONFIDENCE</span>
-                                <span id="cfgConfVal" style="color:var(--green)">80%</span>
-                            </div>
-                            <input type="range" min="50" max="99" value="80" step="1" id="cfgConf" class="w-full"
-                                oninput="document.getElementById('cfgConfVal').textContent=this.value+'%'">
-                            <div class="flex justify-between text-xs text-gray-600 mt-1"><span>50%</span><span>99%</span></div>
-                        </div>
-
-                        <div>
-                            <div class="flex justify-between text-xs mb-2">
-                                <span class="text-gray-400">POSITION SIZE</span>
-                                <span id="cfgPosVal" style="color:var(--green)">5%</span>
-                            </div>
-                            <input type="range" min="1" max="20" value="5" step="1" id="cfgPos" class="w-full"
-                                oninput="document.getElementById('cfgPosVal').textContent=this.value+'%'">
-                            <div class="flex justify-between text-xs text-gray-600 mt-1"><span>1%</span><span>20%</span></div>
-                        </div>
-
-                        <div>
-                            <div class="flex justify-between text-xs mb-2">
-                                <span class="text-gray-400">STOP LOSS</span>
-                                <span id="cfgSlVal" style="color:var(--red)">15%</span>
-                            </div>
-                            <input type="range" min="5" max="50" value="15" step="1" id="cfgSl" class="w-full"
-                                oninput="document.getElementById('cfgSlVal').textContent=this.value+'%'">
-                            <div class="flex justify-between text-xs text-gray-600 mt-1"><span>5%</span><span>50%</span></div>
-                        </div>
-
-                        <div>
-                            <div class="flex justify-between text-xs mb-2">
-                                <span class="text-gray-400">TAKE PROFIT</span>
-                                <span id="cfgTpVal" style="color:var(--green)">30%</span>
-                            </div>
-                            <input type="range" min="10" max="100" value="30" step="5" id="cfgTp" class="w-full"
-                                oninput="document.getElementById('cfgTpVal').textContent=this.value+'%'">
-                            <div class="flex justify-between text-xs text-gray-600 mt-1"><span>10%</span><span>100%</span></div>
-                        </div>
-
-                        <div>
-                            <div class="flex justify-between text-xs mb-2">
-                                <span class="text-gray-400">MAX OPEN TRADES</span>
-                                <span id="cfgMaxVal" style="color:var(--yellow)">3</span>
-                            </div>
-                            <input type="range" min="1" max="10" value="3" step="1" id="cfgMax" class="w-full"
-                                oninput="document.getElementById('cfgMaxVal').textContent=this.value">
-                            <div class="flex justify-between text-xs text-gray-600 mt-1"><span>1</span><span>10</span></div>
-                        </div>
-
-                        <div>
-                            <div class="flex justify-between text-xs mb-2">
-                                <span class="text-gray-400">CIRCUIT BREAKER — max session drawdown</span>
-                                <span id="cfgCbVal" style="color:var(--red)">20%</span>
-                            </div>
-                            <input type="range" min="5" max="50" value="20" step="5" id="cfgCb" class="w-full"
-                                oninput="document.getElementById('cfgCbVal').textContent=this.value+'%'">
-                            <div class="flex justify-between text-xs text-gray-600 mt-1"><span>5%</span><span>50%</span></div>
-                        </div>
-
-                        <button class="btn btn-primary w-full mt-2" onclick="applyConfig()">APPLY CHANGES</button>
-                    </div>
-                </div>
-
-                <!-- Right: session stats -->
-                <div class="col-span-5">
-                    <h2 class="text-sm font-bold text-gray-400 mb-4">SESSION STATS</h2>
-                    <div class="space-y-3">
-                        <div class="stat-card">
-                            <div class="text-xs text-gray-500 mb-1">SESSION PNL</div>
-                            <div class="text-2xl font-bold" id="ctrlPnl">$0.00</div>
-                        </div>
-                        <div class="stat-card">
-                            <div class="text-xs text-gray-500 mb-1">DRAWDOWN</div>
-                            <div class="text-2xl font-bold" id="ctrlDrawdown">0.00%</div>
-                            <div class="mt-2 h-2 bg-gray-800 rounded-full overflow-hidden">
-                                <div id="drawdownBar" class="h-full transition-all" style="width:0%;background:var(--green)"></div>
-                            </div>
-                        </div>
-                        <div class="stat-card">
-                            <div class="text-xs text-gray-500 mb-2">POSITIONS / WIN RATE</div>
-                            <div class="flex justify-between text-sm">
-                                <span class="text-gray-500">Open:</span>
-                                <span id="ctrlOpen">0</span>
-                            </div>
-                            <div class="flex justify-between text-sm mt-1">
-                                <span class="text-gray-500">Total:</span>
-                                <span id="ctrlTotal">0</span>
-                            </div>
-                            <div class="flex justify-between text-sm mt-1">
-                                <span class="text-gray-500">Win rate:</span>
-                                <span style="color:var(--green)" id="ctrlWr">—</span>
-                            </div>
-                        </div>
-                        <div class="stat-card">
-                            <div class="text-xs text-gray-500 mb-1">UPTIME</div>
-                            <div class="text-lg font-bold" id="ctrlUptime">0h 0m</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-    <script>
-        // Bot control
-        function sendCtrl(type, payload) {
-            if (ws && ws.readyState === 1) {
-                ws.send(JSON.stringify({ type, payload: payload || {} }));
-            }
-        }
-
-        function confirmCloseAll() {
-            if (confirm('CLOSE ALL open positions immediately?')) {
-                sendCtrl('close_all');
-                log('warning', 'control', 'Close-all sent to bot');
-            }
-        }
-
-        function applyConfig() {
-            const payload = {
-                min_confidence:   parseFloat(document.getElementById('cfgConf').value),
-                position_size:    parseFloat(document.getElementById('cfgPos').value) / 100,
-                stop_loss_pct:    parseFloat(document.getElementById('cfgSl').value) / 100,
-                take_profit_pct:  parseFloat(document.getElementById('cfgTp').value) / 100,
-                max_open_trades:  parseInt(document.getElementById('cfgMax').value),
-                max_drawdown_pct: parseFloat(document.getElementById('cfgCb').value) / 100,
-            };
-            sendCtrl('update_config', payload);
-            log('info', 'control', 'Config update sent', payload);
-        }
-
-        function handleBotStatus(s) {
-            const paused = s.paused || s.circuit_broken;
-            const badge  = document.getElementById('botStatusBadge');
-            const cbBadge = document.getElementById('circuitBadge');
-            const pauseBtn  = document.getElementById('pauseBtn');
-            const resumeBtn = document.getElementById('resumeBtn');
-            badge.textContent = paused ? '⏸ PAUSED' : '● RUNNING';
-            badge.style.color = paused ? 'var(--yellow)' : 'var(--green)';
-            badge.style.borderColor = paused ? 'var(--yellow)' : 'var(--green)';
-            cbBadge.classList.toggle('hidden', !s.circuit_broken);
-            pauseBtn.style.display  = paused ? 'none' : '';
-            resumeBtn.style.display = paused ? '' : 'none';
-            // PnL
-            const pnl = s.session_pnl || 0;
-            const pnlEl = document.getElementById('ctrlPnl');
-            pnlEl.textContent = (pnl >= 0 ? '+' : '') + '$' + Math.abs(pnl).toFixed(2);
-            pnlEl.style.color = pnl >= 0 ? 'var(--green)' : 'var(--red)';
-            // Drawdown
-            const dd = s.drawdown_pct || 0;
-            const ddEl = document.getElementById('ctrlDrawdown');
-            const bar  = document.getElementById('drawdownBar');
-            ddEl.textContent = dd.toFixed(2) + '%';
-            ddEl.style.color = dd > 15 ? 'var(--red)' : dd > 8 ? 'var(--yellow)' : 'var(--green)';
-            bar.style.width = Math.min(100, dd * 5) + '%';
-            bar.style.background = dd > 15 ? 'var(--red)' : dd > 8 ? 'var(--yellow)' : 'var(--green)';
-            // Positions
-            document.getElementById('ctrlOpen').textContent  = s.open_trade_count || 0;
-            document.getElementById('ctrlTotal').textContent = s.total_trades || 0;
-            document.getElementById('ctrlWr').textContent    = s.total_trades ? s.win_rate + '%' : '—';
-            // Uptime
-            const sec = s.uptime_seconds || 0;
-            document.getElementById('ctrlUptime').textContent = Math.floor(sec/3600) + 'h ' + Math.floor((sec%3600)/60) + 'm';
-            // Sync sliders if config included
-            if (s.config) {
-                const c = s.config;
-                document.getElementById('cfgConf').value = c.min_confidence;
-                document.getElementById('cfgConfVal').textContent = c.min_confidence + '%';
-                document.getElementById('cfgPos').value = c.position_size;
-                document.getElementById('cfgPosVal').textContent = c.position_size + '%';
-                document.getElementById('cfgSl').value = c.stop_loss_pct;
-                document.getElementById('cfgSlVal').textContent = c.stop_loss_pct + '%';
-                document.getElementById('cfgTp').value = c.take_profit_pct;
-                document.getElementById('cfgTpVal').textContent = c.take_profit_pct + '%';
-                document.getElementById('cfgMax').value = c.max_open_trades;
-                document.getElementById('cfgMaxVal').textContent = c.max_open_trades;
-                document.getElementById('cfgCb').value = c.max_drawdown_pct;
-                document.getElementById('cfgCbVal').textContent = c.max_drawdown_pct + '%';
-            }
-        }
-
-
-        // ── COIN WATCHLIST ────────────────────────────────────────────
-        let watchlist = {};  // address -> coinEntry
-
-        function upsertCoin(s) {
-            const addr = s.address || s.token_address || ('sim_' + s.symbol);
-            const existing = watchlist[addr] || {};
-            watchlist[addr] = {
-                address:    addr,
-                symbol:     s.symbol || s.token_symbol || '???',
-                confidence: s.confidence || s.total_confidence || 0,
-                spike:      s.spike || s.spike_pct || 0,
-                liquidity:  s.liquidity || 0,
-                twitter:    s.twitterMentions || s.twitter_mentions || s.twitter || 0,
-                niche:      s.niche || '—',
-                decision:   s.decision || 'WATCHLIST',
-                price:      s.price || 0,
-                scores: {
-                    momentum: s.scores?.momentum || s.momentum_score || 0,
-                    twitter:  s.scores?.twitter  || s.twitter_score  || 0,
-                    liquidity:s.scores?.liquidity || s.liquidity_score|| 0,
-                    vamp:     s.scores?.vamp      || s.vamp_score     || 0,
-                    niche:    s.scores?.niche     || s.niche_score    || 0,
-                },
-                firstSeen:  existing.firstSeen || Date.now(),
-                lastSeen:   Date.now(),
-                peakConf:   Math.max(existing.peakConf || 0, s.confidence || 0),
-                upgraded:   existing.upgraded || (s.decision === 'BUY' && existing.decision !== 'BUY'),
-                prevConf:   existing.confidence || 0,
-            };
-            if (s.decision === 'BUY' && existing.decision !== 'BUY') {
-                watchlist[addr].upgraded = true;
-            }
-        }
-
-        function renderCoins() {
-            const threshold = parseInt(document.getElementById('coinThreshold').value);
-            const sortBy    = document.getElementById('coinSort').value;
-            const grid      = document.getElementById('coinsGrid');
-            const empty     = document.getElementById('coinsEmpty');
-
-            let coins = Object.values(watchlist).filter(c => c.confidence >= threshold);
-
-            // sort
-            coins.sort((a, b) => {
-                if (sortBy === 'spike')  return b.spike - a.spike;
-                if (sortBy === 'liq')    return b.liquidity - a.liquidity;
-                if (sortBy === 'time')   return b.lastSeen - a.lastSeen;
-                if (sortBy === 'score')  return b.scores.momentum - a.scores.momentum;
-                return b.confidence - a.confidence;
-            });
-
-            // header counts
-            const nearBuy   = Object.values(watchlist).filter(c => c.confidence >= 70 && c.decision !== 'BUY').length;
-            const upgraded  = Object.values(watchlist).filter(c => c.upgraded).length;
-            document.getElementById('coinsCount').textContent    = Object.keys(watchlist).length;
-            document.getElementById('coinsNearBuy').textContent  = nearBuy;
-            document.getElementById('coinsUpgraded').textContent = upgraded;
-
-            if (coins.length === 0) {
-                grid.innerHTML = '';
-                empty.style.display = '';
-                return;
-            }
-            empty.style.display = 'none';
-
-            grid.innerHTML = coins.map(c => coinCard(c)).join('');
-        }
-
-        function coinCard(c) {
-            const conf    = c.confidence;
-            const isBuy   = c.decision === 'BUY';
-            const isNear  = conf >= 70 && !isBuy;
-            const borderC = isBuy ? 'var(--green)' : isNear ? 'var(--yellow)' : '#2a2a2a';
-            const confC   = isBuy ? 'var(--green)' : isNear ? 'var(--yellow)' : '#888';
-
-            // score bar helper
-            function sbar(val, max, color) {
-                const pct = Math.min(100, (val / max) * 100);
-                return `<div style="flex:1;height:3px;background:#1a1a1a;border-radius:2px;overflow:hidden">
-                    <div style="width:${pct}%;height:100%;background:${color};transition:width .3s"></div></div>`;
-            }
-
-            const ago = Math.floor((Date.now() - c.lastSeen) / 60000);
-            const agoStr = ago < 1 ? 'just now' : ago < 60 ? `${ago}m ago` : `${Math.floor(ago/60)}h ago`;
-
-            const dexUrl = `https://dexscreener.com/ethereum/${c.address}`;
-            const shortAddr = c.address.startsWith('sim_') ? '—' :
-                (c.address.slice(0,6) + '...' + c.address.slice(-4));
-
-            // Delta indicator
-            const delta = c.confidence - (c.prevConf || c.confidence);
-            const deltaStr = delta > 0 ? `<span style="color:var(--green);font-size:10px">▲${delta.toFixed(0)}</span>`
-                           : delta < 0 ? `<span style="color:var(--red);font-size:10px">▼${Math.abs(delta).toFixed(0)}</span>`
-                           : '';
-
-            return `
-            <div style="background:#080808;border:1px solid ${borderC};padding:16px;transition:border-color .2s;position:relative">
-                ${isBuy ? '<div style="position:absolute;top:0;right:0;background:var(--green);color:#000;font-size:10px;font-weight:700;padding:2px 8px">BUY</div>' :
-                  isNear ? '<div style="position:absolute;top:0;right:0;background:var(--yellow);color:#000;font-size:10px;font-weight:700;padding:2px 8px">NEAR</div>' : ''}
-                ${c.upgraded ? '<div style="position:absolute;top:0;left:0;background:#003300;color:var(--green);font-size:10px;padding:2px 8px">↑ UPGRADED</div>' : ''}
-
-                <!-- Header -->
-                <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px;${c.upgraded?'margin-top:8px':''}">
-                    <div>
-                        <div style="font-size:18px;font-weight:700;letter-spacing:0.05em">${c.symbol}</div>
-                        <div style="font-size:10px;color:#444;margin-top:2px">${shortAddr}</div>
-                    </div>
-                    <div style="text-align:right">
-                        <div style="font-size:24px;font-weight:700;color:${confC}">${conf.toFixed(0)}% ${deltaStr}</div>
-                        <div style="font-size:10px;color:#555">${agoStr}</div>
-                    </div>
-                </div>
-
-                <!-- Confidence bar -->
-                <div style="margin-bottom:12px">
-                    <div style="height:4px;background:#1a1a1a;border-radius:2px;overflow:hidden;position:relative">
-                        <div style="position:absolute;left:80%;top:0;bottom:0;width:1px;background:#333"></div>
-                        <div style="width:${conf}%;height:100%;background:${confC};transition:width .4s;border-radius:2px"></div>
-                    </div>
-                    <div style="display:flex;justify-content:space-between;font-size:9px;color:#333;margin-top:2px">
-                        <span>0</span><span style="color:#555">BUY→</span><span>100</span>
-                    </div>
-                </div>
-
-                <!-- Key metrics -->
-                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px">
-                    <div style="background:#0d0d0d;padding:8px;text-align:center">
-                        <div style="font-size:10px;color:#555;margin-bottom:3px">SPIKE</div>
-                        <div style="font-size:13px;font-weight:700;color:var(--green)">+${c.spike.toFixed(0)}%</div>
-                    </div>
-                    <div style="background:#0d0d0d;padding:8px;text-align:center">
-                        <div style="font-size:10px;color:#555;margin-bottom:3px">LIQUIDITY</div>
-                        <div style="font-size:13px;font-weight:700">$${c.liquidity >= 1000000 ? (c.liquidity/1000000).toFixed(1)+'M' : c.liquidity >= 1000 ? (c.liquidity/1000).toFixed(0)+'K' : c.liquidity.toFixed(0)}</div>
-                    </div>
-                    <div style="background:#0d0d0d;padding:8px;text-align:center">
-                        <div style="font-size:10px;color:#555;margin-bottom:3px">NICHE</div>
-                        <div style="font-size:10px;font-weight:700;color:var(--yellow)">${c.niche}</div>
-                    </div>
-                </div>
-
-                <!-- Score breakdown -->
-                <div style="space-y:4px;margin-bottom:12px">
-                    <div style="font-size:9px;color:#444;margin-bottom:6px;letter-spacing:.08em">SCORE BREAKDOWN</div>
-                    ${[
-                        ['MOM', c.scores.momentum, 30, 'var(--green)'],
-                        ['TWI', c.scores.twitter,  25, '#1da1f2'],
-                        ['LIQ', c.scores.liquidity,20, 'var(--yellow)'],
-                        ['VMP', c.scores.vamp,     15, '#aa44ff'],
-                        ['NCH', c.scores.niche,    10, '#ff7700'],
-                    ].map(([label, val, max, col]) => `
-                        <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
-                            <div style="font-size:9px;color:#444;width:24px">${label}</div>
-                            ${sbar(val, max, col)}
-                            <div style="font-size:9px;color:#555;width:28px;text-align:right">${val}/${max}</div>
-                        </div>`).join('')}
-                </div>
-
-                <!-- Twitter count -->
-                ${c.twitter > 0 ? `<div style="font-size:10px;color:#444;margin-bottom:10px">🐦 ${c.twitter} mentions</div>` : ''}
-
-                <!-- Actions -->
-                <div style="display:flex;gap:6px">
-                    ${c.address && !c.address.startsWith('sim_')
-                        ? `<a href="${dexUrl}" target="_blank" style="flex:1;text-align:center;padding:6px;background:#111;border:1px solid #333;color:#888;font-size:11px;text-decoration:none;cursor:pointer">DEXSCREENER ↗</a>`
-                        : `<div style="flex:1;padding:6px;background:#0d0d0d;border:1px solid #1a1a1a;color:#333;font-size:11px;text-align:center">NO ADDR</div>`}
-                    <button onclick="pinCoin('${c.address}')" style="padding:6px 10px;background:#111;border:1px solid #333;color:#666;font-size:11px;cursor:pointer" title="Pin to top">📌</button>
-                    <button onclick="removeCoin('${c.address}')" style="padding:6px 10px;background:#111;border:1px solid var(--red);color:var(--red);font-size:11px;cursor:pointer" title="Remove">✕</button>
-                </div>
-            </div>`;
-        }
-
-        function removeCoin(addr) {
-            delete watchlist[addr];
-            renderCoins();
-        }
-
-        function pinCoin(addr) {
-            if (watchlist[addr]) {
-                watchlist[addr].confidence = 100; // float to top
-                renderCoins();
-            }
-        }
-
-        function clearExpiredCoins() {
-            const cutoff = Date.now() - 60 * 60 * 1000; // 1 hour
-            Object.keys(watchlist).forEach(k => {
-                if (watchlist[k].lastSeen < cutoff) delete watchlist[k];
-            });
-            renderCoins();
-        }
-
-        function exportWatchlist() {
-            const blob = new Blob([JSON.stringify(Object.values(watchlist), null, 2)], {type:'application/json'});
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = `watchlist_${new Date().toISOString().slice(0,19)}.json`;
-            a.click();
-        }
-
-        // State
-        let state = {
-            signals: [],
-            logs: [],
-            twitter: [],
-            niche: 'AI Tokens',
-            performance: {
-                winRate: 85.7,
-                signalsToday: 0,
-                total: 0,
-                buy: 0,
-                wins: 0,
-                losses: 0,
-                pending: 0,
-                best: '+287%',
-                worst: '-12%'
-            },
-            filters: {
-                minConf: 80,
-                minLiq: 100000,
-                minSpike: 150,
-                requireTwitter: true,
-                requireVAMP: true,
-                requireNiche: false
-            },
-            sessionStart: new Date(),
-            logFilter: 'all'
-        };
-
-        // Tab switching
-        function switchTab(tabName) {
-            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
-            document.querySelectorAll('.tab').forEach(el => el.classList.remove('tab-active'));
-            document.getElementById(`tab-${tabName}`).classList.remove('hidden');
-            event.target.classList.add('tab-active');
-        }
-
-        // Logging system
-        function log(type, category, message, data = {}) {
-            const entry = {
-                timestamp: new Date().toISOString(),
-                type, // info, success, warning, error
-                category, // signal, evaluation, system, error
-                message,
-                data
-            };
-            
-            state.logs.push(entry);
-            
-            // Update log viewer if on logs tab
-            if (!document.getElementById('tab-logs').classList.contains('hidden')) {
-                renderLogs();
-            }
-            
-            updateLogStats();
-        }
-
-        function renderLogs() {
-            const viewer = document.getElementById('logViewer');
-            const filtered = state.logFilter === 'all' 
-                ? state.logs 
-                : state.logs.filter(l => {
-                    if (state.logFilter === 'signals') return l.category === 'signal';
-                    if (state.logFilter === 'evaluations') return l.category === 'evaluation';
-                    if (state.logFilter === 'errors') return l.type === 'error';
-                    return true;
-                });
-            
-            viewer.innerHTML = filtered.slice(-200).reverse().map(entry => {
-                const time = new Date(entry.timestamp).toLocaleTimeString();
-                const typeClass = `log-${entry.type}`;
-                return `<div class="log-entry ${typeClass}">
-                    <span class="text-gray-600">[${time}]</span>
-                    <span class="text-gray-400">[${entry.category.toUpperCase()}]</span>
-                    ${entry.message}
-                    ${Object.keys(entry.data).length > 0 ? `<div class="ml-4 text-gray-600">${JSON.stringify(entry.data, null, 2)}</div>` : ''}
-                </div>`;
-            }).join('');
-            
-            viewer.scrollTop = 0; // Scroll to top (newest)
-        }
-
-        function filterLogs(filter) {
-            state.logFilter = filter;
-            renderLogs();
-        }
-
-        function clearLogs() {
-            if (confirm('Clear all logs?')) {
-                state.logs = [];
-                renderLogs();
-                updateLogStats();
-                log('info', 'system', 'Logs cleared');
-            }
-        }
-
-        function updateLogStats() {
-            document.getElementById('totalLogs').textContent = state.logs.length;
-            document.getElementById('logInfo').textContent = state.logs.filter(l => l.type === 'info').length;
-            document.getElementById('logSuccess').textContent = state.logs.filter(l => l.type === 'success').length;
-            document.getElementById('logWarning').textContent = state.logs.filter(l => l.type === 'warning').length;
-            document.getElementById('logError').textContent = state.logs.filter(l => l.type === 'error').length;
-            
-            const uptime = Math.floor((new Date() - state.sessionStart) / 1000);
-            const hours = Math.floor(uptime / 3600);
-            const minutes = Math.floor((uptime % 3600) / 60);
-            document.getElementById('uptime').textContent = `${hours}h ${minutes}m`;
-            document.getElementById('sessionStart').textContent = state.sessionStart.toLocaleString();
-        }
-
-        // Download functions
-        function downloadLogs() {
-            const data = JSON.stringify(state.logs, null, 2);
-            const blob = new Blob([data], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `sniper_logs_${new Date().toISOString()}.json`;
-            a.click();
-            
-            log('info', 'system', 'Logs downloaded', { count: state.logs.length });
-        }
-
-        function downloadFullData() {
-            const fullData = {
-                signals: state.signals,
-                logs: state.logs,
-                twitter: state.twitter,
-                performance: state.performance,
-                filters: state.filters,
-                session: {
-                    start: state.sessionStart,
-                    uptime: Math.floor((new Date() - state.sessionStart) / 1000)
-                },
-                exported: new Date().toISOString()
-            };
-            
-            const data = JSON.stringify(fullData, null, 2);
-            const blob = new Blob([data], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `sniper_full_data_${new Date().toISOString()}.json`;
-            a.click();
-            
-            log('info', 'system', 'Full data exported', { 
-                signals: state.signals.length,
-                logs: state.logs.length
-            });
-        }
-
-        function exportSignals(format) {
-            if (format === 'csv') {
-                const headers = ['Timestamp', 'Token', 'Confidence', 'Spike%', 'Liquidity', 'Twitter', 'VAMP', 'Decision'];
-                const rows = state.signals.map(s => [
-                    s.timestamp,
-                    s.symbol,
-                    s.confidence,
-                    s.spike,
-                    s.liquidity,
-                    s.twitter,
-                    s.vamp ? 'PASS' : 'FAIL',
-                    s.decision
-                ]);
-                
-                const csv = [headers, ...rows].map(row => row.join(',')).join('\n');
-                const blob = new Blob([csv], { type: 'text/csv' });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `sniper_signals_${new Date().toISOString()}.csv`;
-                a.click();
-                
-                log('info', 'system', 'Signals exported to CSV', { count: state.signals.length });
-            } else {
-                const data = JSON.stringify(state.signals, null, 2);
-                const blob = new Blob([data], { type: 'application/json' });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `sniper_signals_${new Date().toISOString()}.json`;
-                a.click();
-                
-                log('info', 'system', 'Signals exported to JSON', { count: state.signals.length });
-            }
-        }
-
-        // Render functions
-        function renderSignals() {
-            const tbody = document.getElementById('signalsBody');
-            const filtered = state.signals
-                .filter(s => s.confidence >= state.filters.minConf)
-                .filter(s => s.liquidity >= state.filters.minLiq)
-                .filter(s => s.spike >= state.filters.minSpike)
-                .filter(s => !state.filters.requireTwitter || s.twitter >= 100)
-                .filter(s => !state.filters.requireVAMP || s.vamp)
-                .filter(s => !state.filters.requireNiche || s.niche === state.niche);
-            
-            tbody.innerHTML = filtered.map(s => {
-                const confClass = s.confidence >= 90 ? 'confidence-90' : s.confidence >= 80 ? 'confidence-80' : 'confidence-70';
-                return `<tr class="signal-row ${confClass}">
-                    <td class="text-gray-500">${new Date(s.timestamp).toLocaleTimeString()}</td>
-                    <td class="font-bold">${s.symbol}</td>
-                    <td class="font-bold" style="color: ${s.confidence >= 90 ? 'var(--green)' : s.confidence >= 80 ? 'var(--yellow)' : '#ff9500'};">${s.confidence}%</td>
-                    <td style="color: var(--green);">+${s.spike.toFixed(0)}%</td>
-                    <td>$${(s.liquidity/1000).toFixed(0)}K</td>
-                    <td>${s.twitter}</td>
-                    <td>${s.vamp ? '<span style="color: var(--green);">✓</span>' : '<span style="color: var(--red);">✗</span>'}</td>
-                    <td class="font-bold" style="color: ${s.decision === 'BUY' ? 'var(--green)' : s.decision === 'WATCHLIST' ? 'var(--yellow)' : '#888'};">${s.decision}</td>
-                    <td><button class="btn" onclick="viewSignalDetails('${s.address}')">VIEW</button></td>
-                </tr>`;
-            }).join('');
-        }
-
-        function renderTwitter() {
-            const tbody = document.getElementById('twitterTable');
-            tbody.innerHTML = state.twitter.slice(0, 10).map(t => `
-                <tr>
-                    <td class="font-bold">#${t.hashtag}</td>
-                    <td>${t.mentions}</td>
-                    <td style="color: ${t.sentiment === 'BULLISH' ? 'var(--green)' : t.sentiment === 'BEARISH' ? 'var(--red)' : '#888'};">${t.sentiment}</td>
-                </tr>
-            `).join('');
-        }
-
-        function updateMetrics() {
-            document.getElementById('winRate').textContent = state.performance.winRate + '%';
-            document.getElementById('signalsToday').textContent = state.performance.signalsToday;
-            document.getElementById('hotNiche').textContent = state.niche;
-            document.getElementById('totalSignals').textContent = state.performance.total;
-            document.getElementById('buySignals').textContent = state.performance.buy;
-            document.getElementById('wins').textContent = state.performance.wins;
-            document.getElementById('losses').textContent = state.performance.losses;
-            document.getElementById('pending').textContent = state.performance.pending;
-            document.getElementById('bestTrade').textContent = state.performance.best;
-            document.getElementById('worstTrade').textContent = state.performance.worst;
-        }
-
-        // Filter controls
-        document.getElementById('minConf').addEventListener('input', e => {
-            state.filters.minConf = parseInt(e.target.value);
-            document.getElementById('minConfVal').textContent = e.target.value + '%';
-        });
-
-        document.getElementById('minLiq').addEventListener('input', e => {
-            state.filters.minLiq = parseInt(e.target.value);
-            document.getElementById('minLiqVal').textContent = (e.target.value/1000) + 'K';
-        });
-
-        document.getElementById('minSpike').addEventListener('input', e => {
-            state.filters.minSpike = parseInt(e.target.value);
-            document.getElementById('minSpikeVal').textContent = e.target.value + '%';
-        });
-
-        document.getElementById('requireTwitter').addEventListener('change', e => {
-            state.filters.requireTwitter = e.target.checked;
-        });
-
-        document.getElementById('requireVAMP').addEventListener('change', e => {
-            state.filters.requireVAMP = e.target.checked;
-        });
-
-        document.getElementById('requireNiche').addEventListener('change', e => {
-            state.filters.requireNiche = e.target.checked;
-        });
-
-        function applyFilters() {
-            renderSignals();
-            log('info', 'system', 'Filters applied', state.filters);
-        }
-
-        function resetFilters() {
-            state.filters = {
-                minConf: 80,
-                minLiq: 100000,
-                minSpike: 150,
-                requireTwitter: true,
-                requireVAMP: true,
-                requireNiche: false
-            };
-            document.getElementById('minConf').value = 80;
-            document.getElementById('minLiq').value = 100000;
-            document.getElementById('minSpike').value = 150;
-            document.getElementById('minConfVal').textContent = '80%';
-            document.getElementById('minLiqVal').textContent = '100K';
-            document.getElementById('minSpikeVal').textContent = '150%';
-            document.getElementById('requireTwitter').checked = true;
-            document.getElementById('requireVAMP').checked = true;
-            document.getElementById('requireNiche').checked = false;
-            applyFilters();
-            log('info', 'system', 'Filters reset to defaults');
-        }
-
-        // Simulate data
-        function generateSignal() {
-            const symbols = ['AIDOGE', 'PEPE2', 'TURBO', 'WOJAK'];
-            const signal = {
-                timestamp: new Date().toISOString(),
-                symbol: symbols[Math.floor(Math.random() * symbols.length)],
-                address: '0x' + Math.random().toString(16).substr(2, 40),
-                confidence: 70 + Math.floor(Math.random() * 30),
-                spike: 150 + Math.random() * 200,
-                liquidity: 100000 + Math.random() * 400000,
-                twitter: Math.floor(Math.random() * 600),
-                vamp: Math.random() > 0.3,
-                niche: state.niche,
-                decision: Math.random() > 0.3 ? 'BUY' : 'WATCHLIST'
-            };
-            
-            upsertCoin(signal);
-            renderCoins();
-            state.signals.unshift(signal);
-            state.signals = state.signals.slice(0, 100);
-            state.performance.total++;
-            state.performance.signalsToday++;
-            if (signal.decision === 'BUY') state.performance.buy++;
-            
-            log('success', 'signal', `New signal: ${signal.symbol} (${signal.confidence}%)`, signal);
-            
-            return signal;
-        }
-
-        // Initialize
-        log('info', 'system', 'SNIPER initialized');
-        log('info', 'system', `Session started at ${state.sessionStart.toLocaleString()}`);
-
-        // Simulate live data
-        setInterval(() => {
-            if (Math.random() > 0.7) {
-                const signal = generateSignal();
-                renderSignals();
-                updateMetrics();
-            }
-            
-            // Update Twitter every 30s
-            if (Math.random() > 0.9) {
-                state.twitter = [
-                    { hashtag: 'AI', mentions: Math.floor(Math.random() * 1000), sentiment: 'BULLISH' },
-                    { hashtag: 'PEPE', mentions: Math.floor(Math.random() * 800), sentiment: 'NEUTRAL' },
-                    { hashtag: 'DeFi', mentions: Math.floor(Math.random() * 600), sentiment: 'BEARISH' }
-                ];
-                renderTwitter();
-            }
-            
-            updateLogStats();
-        }, 3000);
-
-        // Initial render
-        renderSignals();
-        renderTwitter();
-        updateMetrics();
-        updateLogStats();
-
-        // ── Real WebSocket connection to dashboard_server.py ──────────────
-        let ws = null;
-        let wsReconnectTimer = null;
-
-        function connectWS() {
-            // Railway: wss://your-service.railway.app (no port)
-            // Local:   ws://localhost:8000
-            const isLocal = ['localhost', '127.0.0.1'].includes(window.location.hostname);
-            const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-            const host  = window.location.hostname || 'localhost';
-            const port  = isLocal ? ':8000' : '';
-            const url   = `${proto}://${host}${port}`;
-            try { ws = new WebSocket(url); } catch(e) { scheduleReconnect(); return; }
-
-            ws.onopen = () => {
-                log('success', 'system', 'WebSocket connected to EDGE backend');
-                clearTimeout(wsReconnectTimer);
-                // Request current bot state immediately
-                ws.send(JSON.stringify({ type: 'get_status', payload: {} }));
-            };
-
-            ws.onmessage = (event) => {
-                let data;
-                try { data = JSON.parse(event.data); } catch { return; }
-
-                switch (data.type) {
-                    case 'bot_status':
-                        handleBotStatus(data.payload);
-                        break;
-                    case 'signal':
-                        if (data.payload) {
-                            const s = data.payload;
-                            upsertCoin(s);
-                            renderCoins();
-                            state.signals.unshift({
-                                timestamp: new Date().toISOString(),
-                                symbol: s.symbol, address: s.address || '',
-                                confidence: s.confidence, spike: s.spike || 0,
-                                liquidity: s.liquidity || 0, twitter: s.twitterMentions || 0,
-                                vamp: s.scores?.vamp > 0, niche: s.niche || '',
-                                decision: s.decision
-                            });
-                            state.signals = state.signals.slice(0, 100);
-                            state.performance.total++;
-                            state.performance.signalsToday++;
-                            if (s.decision === 'BUY') state.performance.buy++;
-                            renderSignals();
-                            updateMetrics();
-                            log('success', 'signal', `Live signal: ${s.symbol} ${s.confidence}% — ${s.decision}`, s);
-                        }
-                        break;
-                    case 'spike':
-                        if (data.payload)
-                            log('info', 'signal', `Spike detected: ${data.payload.symbol} +${(data.payload.spike||0).toFixed(0)}%`);
-                        break;
-                    case 'niche_update':
-                        state.niche = data.payload;
-                        updateMetrics();
-                        break;
-                    case 'twitter_trend':
-                        if (Array.isArray(data.payload)) {
-                            state.twitter = data.payload;
-                            renderTwitter();
-                        }
-                        break;
-                    case 'performance':
-                        if (data.payload) {
-                            Object.assign(state.performance, {
-                                winRate: data.payload.win_rate || state.performance.winRate,
-                                total:   data.payload.total_signals || state.performance.total,
-                                buy:     data.payload.buy_signals   || state.performance.buy,
-                            });
-                            updateMetrics();
-                        }
-                        break;
-                    case 'pong': break;
-                    default: break;
-                }
-            };
-
-            ws.onerror = () => log('error', 'system', 'WebSocket error');
-            ws.onclose = () => {
-                log('warning', 'system', 'WebSocket disconnected — reconnecting in 5s');
-                scheduleReconnect();
-            };
-        }
-
-        function scheduleReconnect() {
-            clearTimeout(wsReconnectTimer);
-            wsReconnectTimer = setTimeout(connectWS, 5000);
-        }
-
-        // Ping keepalive every 30s
-        setInterval(() => {
-            if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'ping' }));
-        }, 30000);
-
-        // Start WS — falls back gracefully to sim data if server not running
-        connectWS();
-    </script>
+    <div style="margin-bottom:10px">
+      <div style="height:4px;background:#1a1a1a;position:relative">
+        <div style="position:absolute;left:70%;top:0;bottom:0;width:1px;background:#333"></div>
+        <div style="width:${pct}%;height:100%;background:${cc}"></div>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px">
+      <div style="background:#0d0d0d;padding:6px;text-align:center"><div style="font-size:9px;color:#555">M5</div><div style="font-size:12px;font-weight:700;color:${c.spike>=0?'var(--g)':'var(--r)'}">${c.spike>=0?'+':''}${c.spike.toFixed(1)}%</div></div>
+      <div style="background:#0d0d0d;padding:6px;text-align:center"><div style="font-size:9px;color:#555">LIQ</div><div style="font-size:12px;font-weight:700">$${c.liquidity>=1e6?(c.liquidity/1e6).toFixed(1)+'M':c.liquidity>=1000?(c.liquidity/1000).toFixed(0)+'K':'—'}</div></div>
+      <div style="background:#0d0d0d;padding:6px;text-align:center"><div style="font-size:9px;color:#555">BUYS/H</div><div style="font-size:12px;font-weight:700;color:var(--g)">${c.buys_h1||0}</div></div>
+    </div>
+    <div style="margin-bottom:10px">
+      <div style="font-size:9px;color:#333;margin-bottom:4px">SCORE BREAKDOWN</div>
+      ${[['MOM',c.scores?.momentum||0,30,'var(--g)'],['ACT',c.scores?.activity||0,25,'#1da1f2'],
+         ['LIQ',c.scores?.liquidity||0,20,'var(--y)'],['VMP',c.scores?.vamp||0,15,'#aa44ff'],
+         ['NCH',c.scores?.niche||0,10,'#ff7700']].map(([l,v,m,col])=>`
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px">
+        <div style="font-size:9px;color:#444;width:24px">${l}</div>${bar(v,m,col)}
+        <div style="font-size:9px;color:#555;width:24px;text-align:right">${v}/${m}</div>
+      </div>`).join('')}
+    </div>
+    <div style="display:flex;gap:6px">
+      ${c.pair_url?`<a href="${c.pair_url}" target="_blank" style="flex:1;text-align:center;padding:6px;background:#111;border:1px solid #333;color:#888;font-size:11px;text-decoration:none">DEXSCREENER ↗</a>`:'<div style="flex:1;padding:6px;background:#0d0d0d;border:1px solid #111;color:#333;font-size:11px;text-align:center">NO LINK</div>'}
+      <button onclick="delete state.watchlist['${c.address}'];renderCoins()" style="padding:6px 10px;background:#111;border:1px solid var(--r);color:var(--r);font-size:11px;cursor:pointer">✕</button>
+    </div>
+  </div>`;
+}
+function clearStale(){
+  const cut=Date.now()-3600000;
+  Object.keys(state.watchlist).forEach(k=>{if(state.watchlist[k].lastSeen<cut)delete state.watchlist[k];});
+  renderCoins();
+}
+function exportWL(){
+  const b=new Blob([JSON.stringify(Object.values(state.watchlist),null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);
+  a.download='watchlist_'+new Date().toISOString().slice(0,19)+'.json';a.click();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// ACTIVITY TAB
+// ═══════════════════════════════════════════════════════════════
+function renderActivity(){
+  const tb=document.getElementById('actBody');
+  document.getElementById('actEmpty').style.display=state.activity.length?'none':'';
+  tb.innerHTML=state.activity.slice(0,20).map(a=>{
+    const ic=a.impact==='EXTREME'?'var(--r)':a.impact==='HIGH'?'var(--y)':'#888';
+    const link=a.pair_url?`<a href="${a.pair_url}" target="_blank" style="color:var(--g);font-size:10px">↗</a>`:'—';
+    return `<tr><td class="font-bold">${a.symbol}</td>
+      <td style="color:${ic};font-size:10px">${a.label||a.impact}</td>
+      <td style="color:var(--g)">${a.buy_ratio||0}%</td>
+      <td style="color:${(a.m5||0)>=0?'var(--g)':'var(--r)'">${(a.m5||0)>=0?'+':''}${(a.m5||0).toFixed(1)}%</td>
+      <td>${link}</td></tr>`;
+  }).join('');
+}
+function renderSpikes(){
+  const list=document.getElementById('spikeList');
+  document.getElementById('spikeEmpty').style.display=state.spikes.length?'none':'';
+  list.innerHTML=state.spikes.slice(0,30).map(s=>`
+    <div style="display:flex;justify-content:space-between;background:#0a0a0a;border:1px solid #1a1a1a;padding:8px 12px">
+      <span class="font-bold">${s.symbol}</span>
+      <span style="color:var(--g)">+${s.spike.toFixed(1)}%</span>
+      <span style="color:#555;font-size:10px">${new Date(s.ts).toLocaleTimeString()}</span>
+    </div>`).join('');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// CONTROL
+// ═══════════════════════════════════════════════════════════════
+function sendCtrl(type,payload){
+  if(ws&&ws.readyState===1) ws.send(JSON.stringify({type,payload:payload||{}}));
+}
+function applyConfig(){
+  sendCtrl('update_config',{
+    min_confidence:  +document.getElementById('cConf').value,
+    position_size:   +document.getElementById('cPos').value/100,
+    stop_loss_pct:   +document.getElementById('cSl').value/100,
+    take_profit_pct: +document.getElementById('cTp').value/100,
+    max_open_trades: +document.getElementById('cMax').value,
+    max_drawdown_pct:+document.getElementById('cCb').value/100,
+  });
+  addLog('info','control','Config update sent');
+}
+function handleBotStatus(s){
+  const paused=s.paused||s.circuit_broken;
+  const b=document.getElementById('statusBadge');
+  b.textContent=paused?'⏸ PAUSED':'● RUNNING';
+  b.style.color=paused?'var(--y)':'var(--g)';
+  b.style.borderColor=paused?'var(--y)':'var(--g)';
+  document.getElementById('cbBadge').classList.toggle('hidden',!s.circuit_broken);
+  document.getElementById('pauseBtn').style.display=paused?'none':'';
+  document.getElementById('resumeBtn').style.display=paused?'':'none';
+  const pnl=s.session_pnl||0;
+  const pe=document.getElementById('ctPnl');
+  pe.textContent=(pnl>=0?'+':'')+'$'+Math.abs(pnl).toFixed(2);
+  pe.style.color=pnl>=0?'var(--g)':'var(--r)';
+  const dd=s.drawdown_pct||0;
+  const de=document.getElementById('ctDd');
+  de.textContent=dd.toFixed(2)+'%';
+  de.style.color=dd>15?'var(--r)':dd>8?'var(--y)':'var(--g)';
+  const db=document.getElementById('ddBar');
+  db.style.width=Math.min(100,dd*5)+'%';
+  db.style.background=dd>15?'var(--r)':dd>8?'var(--y)':'var(--g)';
+  document.getElementById('ctOpen').textContent=s.open_trade_count||0;
+  document.getElementById('ctTot').textContent=s.total_trades||0;
+  document.getElementById('ctWr').textContent=s.total_trades?s.win_rate+'%':'—';
+  const sec=s.uptime_seconds||0;
+  document.getElementById('ctUp').textContent=Math.floor(sec/3600)+'h '+Math.floor(sec%3600/60)+'m';
+  if(s.config){
+    const c=s.config;
+    document.getElementById('cConf').value=c.min_confidence;  document.getElementById('cConfV').textContent=c.min_confidence+'%';
+    document.getElementById('cPos').value=c.position_size;    document.getElementById('cPosV').textContent=c.position_size+'%';
+    document.getElementById('cSl').value=c.stop_loss_pct;     document.getElementById('cSlV').textContent=c.stop_loss_pct+'%';
+    document.getElementById('cTp').value=c.take_profit_pct;   document.getElementById('cTpV').textContent=c.take_profit_pct+'%';
+    document.getElementById('cMax').value=c.max_open_trades;  document.getElementById('cMaxV').textContent=c.max_open_trades;
+    document.getElementById('cCb').value=c.max_drawdown_pct;  document.getElementById('cCbV').textContent=c.max_drawdown_pct+'%';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// FILTERS
+// ═══════════════════════════════════════════════════════════════
+function resetFilters(){
+  state.filters={minConf:55,minLiq:20000,minSpike:5,buyOnly:false,requireVamp:false};
+  document.getElementById('fConf').value=55; document.getElementById('fConfV').textContent='55%';
+  document.getElementById('fLiq').value=20000; document.getElementById('fLiqV').textContent='20K';
+  document.getElementById('fM5').value=5; document.getElementById('fM5V').textContent='5%';
+  document.getElementById('fBuyOnly').checked=false;
+  document.getElementById('fVamp').checked=false;
+  renderSignals();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// EXPORTS
+// ═══════════════════════════════════════════════════════════════
+function exportSignals(fmt){
+  if(fmt==='csv'){
+    const h=['Time','Token','Conf','M5','H1','Liquidity','Buys/H','Sells/H','Niche','Decision','Link'];
+    const rows=state.signals.map(s=>[new Date(s.timestamp).toLocaleString(),s.symbol,s.confidence,s.spike,s.h1,s.liquidity,s.buys_h1,s.sells_h1,s.niche,s.decision,s.pair_url]);
+    const b=new Blob([[h,...rows].map(r=>r.join(',')).join('\n')],{type:'text/csv'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(b);
+    a.download='signals_'+new Date().toISOString().slice(0,19)+'.csv';a.click();
+  } else {
+    const b=new Blob([JSON.stringify(state.signals,null,2)],{type:'application/json'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(b);
+    a.download='signals_'+new Date().toISOString().slice(0,19)+'.json';a.click();
+  }
+}
+function dlLogs(){
+  const b=new Blob([JSON.stringify(state.logs,null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);
+  a.download='logs_'+new Date().toISOString().slice(0,19)+'.json';a.click();
+}
+function dlAll(){
+  const b=new Blob([JSON.stringify({signals:state.signals,watchlist:Object.values(state.watchlist),logs:state.logs,exported:new Date().toISOString()},null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);
+  a.download='edge_full_'+new Date().toISOString().slice(0,19)+'.json';a.click();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// WEBSOCKET — real data only, no fallback simulation
+// ═══════════════════════════════════════════════════════════════
+let ws=null, wsTimer=null;
+
+function setWsStatus(live, label){
+  document.getElementById('wsDot').className='ws-dot'+(live?' ws-live':'');
+  document.getElementById('wsStatus').textContent=label;
+  document.getElementById('wsStatus').style.color=live?'var(--g)':label==='ERROR'?'var(--r)':'#555';
+}
+
+function connectWS(){
+  const isLocal=['localhost','127.0.0.1'].includes(location.hostname);
+  const proto=location.protocol==='https:'?'wss':'ws';
+  const port=isLocal?':8000':'';
+  const url=`${proto}://${location.hostname}${port}`;
+  setWsStatus(false,'CONNECTING');
+  try{ ws=new WebSocket(url); }catch(e){ setWsStatus(false,'ERROR'); schedRecon(); return; }
+
+  ws.onopen=()=>{
+    setWsStatus(true,'LIVE');
+    clearTimeout(wsTimer);
+    ws.send(JSON.stringify({type:'get_status',payload:{}}));
+    addLog('success','system','WebSocket connected — receiving live data');
+  };
+
+  ws.onmessage=(ev)=>{
+    let d; try{d=JSON.parse(ev.data);}catch{return;}
+    switch(d.type){
+      case 'signal':
+        if(!d.payload) break;
+        handleSignal(d.payload);
+        break;
+      case 'spike':
+        if(!d.payload) break;
+        state.spikes.unshift(d.payload);
+        state.spikes=state.spikes.slice(0,50);
+        renderSpikes();
+        addLog('info','signal',`Spike: ${d.payload.symbol} +${(d.payload.spike||0).toFixed(1)}%`);
+        break;
+      case 'activity':
+        if(d.payload) { state.activity.unshift(d.payload); state.activity=state.activity.slice(0,50); renderActivity(); }
+        break;
+      case 'bot_status':
+        if(d.payload) handleBotStatus(d.payload);
+        break;
+      case 'pong': break;
+    }
+  };
+
+  ws.onerror=()=>{ setWsStatus(false,'ERROR'); addLog('error','system','WebSocket error'); };
+  ws.onclose=()=>{ setWsStatus(false,'OFFLINE'); addLog('warning','system','WS disconnected — retry in 5s'); schedRecon(); };
+}
+
+function handleSignal(s){
+  state.signals.unshift(s);
+  state.signals=state.signals.slice(0,200);
+  upsertCoin(s);
+
+  state.stats.total++;
+  if(s.decision==='BUY')         state.stats.buy++;
+  if(s.confidence>=80)           state.stats.high++;
+  if(s.decision==='WATCHLIST')   state.stats.watch++;
+  if(s.decision==='PASS')        state.stats.reject++;
+
+  renderSignals();
+  renderCoins();
+  addLog('success','signal',`${s.symbol} ${s.confidence.toFixed(0)}% — ${s.decision}  m5=${s.spike>=0?'+':''}${s.spike.toFixed(1)}%  liq=$${(s.liquidity/1000).toFixed(0)}K`);
+}
+
+function schedRecon(){ clearTimeout(wsTimer); wsTimer=setTimeout(connectWS,5000); }
+
+// Keepalive ping
+setInterval(()=>{ if(ws&&ws.readyState===1) ws.send(JSON.stringify({type:'ping'})); },25000);
+
+// Uptime tick
+setInterval(updateLogStats, 10000);
+
+// Boot
+addLog('info','system','EDGE dashboard loaded — connecting to backend...');
+connectWS();
+</script>
 </body>
 </html>
